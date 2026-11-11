@@ -9,19 +9,19 @@ page describes database scope, confidence and regeneration.
 
 | Area | Current interpretation | Evidence / boundary |
 | --- | --- | --- |
-| Speed, gear, parking brake, 0F6 odometer/outside temperature, 3E7 service data | Selected fields owner-confirmed; 13 fields formally marked `OWNER_CONFIRMED` | [Owner-validation metadata](opel_corsa_e_info.owner-validation.json); not every enum or message field |
+| Speed, gear, parking brake, 0F6 odometer/outside temperature, 3E7 service data | 13 selected fields validated at observed operating points | [Field-validation metadata](opel_corsa_e_info.owner-validation.json); not every enum or message field |
 | `3E0` SOC | Byte 0 percent; GW stores ×10 | Multiple reference captures match, including 57%; source DBC name remains `BatterySocCandidate`, not a blanket promotion of the message |
-| `31A` range | **2 km/count**, raw 511 unavailable | Owner screenshot 57% / 120 km, raw 60; [calibration](../docs/range-calibration.md) |
+| `31A` range | **2 km/count**, raw 511 unavailable | Reference screenshot 57% / 120 km, raw 60; [calibration](../docs/range-calibration.md) |
 | `396` charging HMI | Byte 1 bits 4..2; observed states 0/1/3 | [Charging review](../docs/info-charging-analysis.md); fault/finished labels remain source-only |
 | `2E0` preconditioning | ASAP bit 2, feedback bits 6..3; observed feedback 0 off / 1 active | [Start/Stop capture](../docs/preconditioning.md); scoped vehicle overlay, upstream JSON unchanged |
 | `412` wake cause | Full observed value `0x20` labelled OBC / AC cable insertion | [Plug-in capture](../docs/info-obc-wake-2026-11-01.md); not an invented cause-bit layout |
-| Cluster/unit 004 | `IC_` prefix for 1D7,217,257,2D7,2E7,317,31C,51F,5DF | Nine owner-approved source assignments; not all added IDs |
+| Cluster/unit 004 | `IC_` prefix for 1D7,217,257,2D7,2E7,317,31C,51F,5DF | Nine reviewed source assignments; not all added IDs |
 | `161`, `3F0`, `3E1` | Contradictory vehicle layouts exported raw/Unknown | [EV review](../docs/research/info-ev-review.md) and charging review |
 | `350` | FrontClimateStatus; setpoints/evaporator, not measured cabin temperature | Existing bit layout retained |
 | `7A4`, `4A4` | Unknown/raw evidence; no validated UDS/DTC interpretation | An incidental 22 byte or diagnostic-looking layout is insufficient |
 | Remaining energy / battery capacity / HV voltage and temperatures on INFO | No validated producer | [Energy search](../docs/research/info-energy-preconditioning.md); cloud values alone do not identify an INFO field |
 
-Formal owner confirmation requires matching name/path, DLC, bit layout and
+Formal vehicle validation requires matching name/path, DLC, bit layout and
 scale/offset. Reserved fields and source-only candidates retain their confidence.
 Live GW handlers can use an observed field without marking every related source
 signal verified. Raw CAN reception also does not establish source measurement
@@ -104,6 +104,6 @@ The generator reloads the written DBC with strict bounds/overlap checking, then 
 | `opel_corsa_e_info.validation.json` | Synthetic check results, counts, pinned revision and hashes |
 | `opel_corsa_e_info.capture-validation.json` | Actual-frame coverage, source baseline, observed IDs/DLCs, input hashes and review flags |
 | `opel_corsa_e_info.capture-ranges.csv` | Per-capture signal/raw ranges, invalid/default values, enum and source-range discrepancies |
-| `opel_corsa_e_info.energy-search.json` | Numeric-only hypotheses near the owner's approximate 24.4 kWh reference; not DBC signal discoveries |
+| `opel_corsa_e_info.energy-search.json` | Numeric-only hypotheses near the approximate 24.4 kWh reference; not DBC signal discoveries |
 
 Continue capturing the original bus order and actual DLCs for sleep, MyOpel status refresh, remote preconditioning and charging. Compare these definitions with observed data before refining sender identities, lengths or meanings. Current request layouts and outcomes are summarized in [CAN requests](../docs/can-requests.md). This export changes no firmware and performs no vehicle I/O.

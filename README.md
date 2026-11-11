@@ -2,7 +2,7 @@
 
 **ESP32 firmware connecting an Opel Corsa-e's INFO CAN bus to the eCMPilot Android app and Home Assistant.**
 
-The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.waveshare.com/wiki/ESP32-S3-RS485-CAN)**: one CAN channel, RS485 and onboard power conversion. The installed prototype listens to **ENT INFO CAN at 125 kbit/s** near the BSI, using the black **IC91B** interconnection. Permanent power is taken from the adjacent yellow **IC95A** connector in the owner's installation.
+The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.waveshare.com/wiki/ESP32-S3-RS485-CAN)**: one CAN channel, RS485 and onboard power conversion. The installed prototype listens to **ENT INFO CAN at 125 kbit/s** near the BSI, using the black **IC91B** interconnection. Permanent power is taken from the adjacent yellow **IC95A** connector in the test installation.
 
 **Current firmware: 0.5.0 · ESP-IDF 5.3.2 · ESP32-S3.** The companion Android repository is **`ecmpilot`**. This is an independent research/development project; support for other vehicles is not established.
 
@@ -19,19 +19,19 @@ The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.wav
 - **Web tools:** Home, Varstore, Wi-Fi setup, OTA, Log, Tasks and Home Assistant configuration; runtime CPU/stack/heap diagnostics, reset reasons and a retained previous-boot log tail.
 - **Low power:** automatic CAN-wake deep sleep after configurable vehicle inactivity (default 48 hours), plus manual CPU/power controls.
 
-The implementation is working on the owner's car. Mappings have different confidence levels: source definitions, capture comparisons and owner checks are recorded separately. Trip/body fields and newly written preconditioning programs still need further physical validation.
+The implementation has been exercised on the test vehicle. Mappings have different confidence levels: source definitions, capture comparisons and vehicle checks are recorded separately. Trip/body fields and newly written preconditioning programs still need further physical validation.
 
 ## Hardware and vehicle connection
 
 The current firmware pin mapping is **CAN TX GPIO15 / CAN RX GPIO16**. PSRAM is disabled; the build uses a conservative **4 MiB flash layout**. This is the RS485 + single-CAN board, not the Waveshare two-channel CAN kit or the LCD board.
 
-**Optional low-power hardware modification:** the owner's prototype has a modified interface power supply with the isolated DC/DC converter removed to reduce its standing consumption. This modification is **not required to run the firmware**; the unmodified board retains the converter's power overhead. The modified prototype measured approximately **20 mA while running with dynamic CPU frequency** and **6 mA in deep sleep**, both at the **12 V board input**. See [the measured operating modes](#vehicle-sleep-and-power) and [component power budget](powe_consumption.md) for details; these figures do not describe the stock board.
+**Optional low-power hardware modification:** the test prototype has a modified interface power supply with the isolated DC/DC converter removed to reduce its standing consumption. This modification is **not required to run the firmware**; the unmodified board retains the converter's power overhead. The modified prototype measured approximately **20 mA while running with dynamic CPU frequency** and **6 mA in deep sleep**, both at the **12 V board input**. See [the measured operating modes](#vehicle-sleep-and-power) and [component power budget](powe_consumption.md) for details; these figures do not describe the stock board.
 
 | Connection | Installation reference |
 | --- | --- |
 | INFO CAN conductor `9034` | **IC91B pin 14**, black 22-way connector; dashboard side pink (`RS`), body side white (`BA`) |
 | INFO CAN conductor `9035` | **IC91B pin 15**; dashboard side violet (`VI`), body side green (`VE`) |
-| Permanent +12 V | **IC95A pin 16**, adjacent yellow 22-way connector, pink wire; owner-reported installation, factory feed/fuse route not established |
+| Permanent +12 V | **IC95A pin 16**, adjacent yellow 22-way connector, pink wire; reported installation, factory feed/fuse route not established |
 | Ground | A verified vehicle ground; no ground pin is established by the IC91B references |
 
 See **[vehicle wiring and installation notes](docs/hardware/vehicle-wiring.md)** for connector identification, colour translations, evidence limits and the electrical-interface caveat. The table identifies the pair; it does not assign CAN H/L from wire numbers alone. `22V` in the French connector designation means **22 cavities**, not 22 volts.
@@ -117,7 +117,7 @@ HTTP and UDP are currently unauthenticated/unencrypted, OTA images are unsigned,
 
 INFO traffic can stop while AC charging continues. Reading the gateway cannot make old measurements current; it preserves the last values and their CAN observation ages. An explicit or enabled automatic refresh can wake BSI and request updated data. Repeated wake requests may be ignored by the vehicle.
 
-The owner's modified board, with its isolated DC/DC module removed, measured approximately:
+The modified test board, with its isolated DC/DC module removed, measured approximately:
 
 | Mode | Current at 12 V |
 | --- | ---: |
@@ -125,7 +125,7 @@ The owner's modified board, with its isolated DC/DC module removed, measured app
 | Dynamic frequency | 20 mA |
 | Manual deep sleep, CAN RX wake armed | 6.3 mA |
 
-These are whole-board measurements of that modified installation. The stock board has a higher power budget. The running TWAI driver blocks actual automatic light sleep. Deep sleep drops Wi-Fi/phone/HA access and restarts the ESP on wake; the owner confirmed CAN wake on the installed vehicle. Automatic entry is enabled by default after 48 hours without a valid BSI report; configure it and view the countdown under **Low power** on the web or **Gateway → Low power** in the phone. See [automatic sleep](docs/low-power.md).
+These are whole-board measurements of that modified installation. The stock board has a higher power budget. The running TWAI driver blocks actual automatic light sleep. Deep sleep drops Wi-Fi/phone/HA access and restarts the ESP on wake; testing confirmed CAN wake on the installed vehicle. Automatic entry is enabled by default after 48 hours without a valid BSI report; configure it and view the countdown under **Low power** on the web or **Gateway → Low power** in the phone. See [automatic sleep](docs/low-power.md).
 
 See [vehicle sleep observations](doc/car_lowpower.md) and [power modes/test procedure](docs/power-management.md).
 

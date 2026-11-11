@@ -2,12 +2,12 @@
 
 Current wire-level behavior is defined in [CAN requests](can-requests.md). The
 [weekly-program editor](preconditioning-programs.md) uses the same stored slots.
-The owner now uses preconditioning and observes cloud updates while it is active;
+Preconditioning has been exercised, with cloud updates observed while active;
 the capture below is the original evidence for the Start/Stop feedback layout.
 
 2026-11-03. `logs/info_precond.csv` contains 36,565 frames, 100 IDs and
-149.039358 seconds. The owner woke BSI with eCMPilot before using MyOpel. The
-owner confirms app acknowledgement, not a physical heating/ventilation check.
+149.039358 seconds. BSI was woken with eCMPilot before using MyOpel. The
+capture confirms app acknowledgement, not a physical heating/ventilation check.
 Times below are relative to the first captured frame, not wall-clock times.
 
 | Time (s) | CAN ID | Payload | Observation |
@@ -42,7 +42,7 @@ older source `002` layout; the canonical upstream `2E0` instead calls bits 6-0
 unused. A scoped vehicle-review overlay fixes the exported DBC and preserves
 the upstream source JSON. Candidate rejection codes 4-7 are handled as a generic
 failed request; their individual door/battery/fuel/session descriptions have
-not all been validated on this car. Owner-confirmed on2026-11-07: `info_precond_fail.csv`
+not all been validated on this car. Vehicle-validated on2026-11-07: `info_precond_fail.csv`
 shows Start at0.439714 s, ASAP acknowledgement at0.923039 s, then `2E0/A4`
 (feedback4) at1.422995 s. Lock state is3 (unlocked), with the five monitored
 door/trunk openings closed. Locking the vehicle allowed preconditioning to start.
@@ -106,7 +106,7 @@ setpoints, evaporator data or the fact that preconditioning was requested.
 ## Reproduce and validate
 
 The separate [remaining-energy comparison](research/info-energy-preconditioning.md)
-investigates the owner's cloud update from about 3 to 19.88 kWh after Start.
+investigates the recorded cloud update from about 3 to 19.88 kWh after Start.
 It identifies no supported new INFO energy decoder.
 
 Run `python tools/analyze_preconditioning.py` to regenerate the adjacent capture
@@ -114,5 +114,5 @@ JSON. Native host tests exercise the real codec/varstore/PTs: delayed feedback,
 program preservation, stale/missing inputs, Force isolation, bounded retries,
 30-second timeout, passive reads and source profile separation. No hardware CAN
 interface is opened by these checks. Build success and status acknowledgement
-do not independently measure physical HVAC output or cabin temperature. Owner
+do not independently measure physical HVAC output or cabin temperature. Recorded
 observations and raw BSI feedback are distinct from such measurements.

@@ -1,6 +1,6 @@
 # Automatic deep sleep
 
-Current state: **2026-11-11**. The owner has confirmed that deep sleep and wake
+Current state: **2026-11-11**. Vehicle testing has confirmed that deep sleep and wake
 on CAN activity work on the installed GW. Automatic entry uses the same tested
 CAN/network shutdown and RX GPIO16 wake path.
 
@@ -68,9 +68,9 @@ eligibility during the 1.5 s preparation interval, so new BSI activity, a new
 vehicle request or disabling the feature cancels entry before CAN is stopped.
 
 The existing peripheral owners stop/uninstall TWAI, then suspend the network;
-only acknowledged shutdown permits deep sleep. The CAN owner's normal close
+only acknowledged shutdown permits deep sleep. The CAN task's normal close
 invalidates decoded observations. Once that stop is acknowledged, the power
-owner retains the admitted inactivity decision while continuing to check
+power coordinator retains the admitted inactivity decision while continuing to check
 configuration, vehicle work and OTA. It must not mistake its own cache cleanup
 for new activity or a reason to abort a valid handoff.
 
@@ -101,6 +101,6 @@ acknowledgements and boot wake cause describe physical preparation/result.
 
 Host checks use the production PT/power state machine, real varstore and a virtual
 clock: two-day expiry, 100-day ages, invalid/forced observations, cache cleanup,
-new activity during preparation, owner ordering, failure/retry, low-12 V refresh
+new activity during preparation, task shutdown ordering, failure/retry, low-12 V refresh
 pause, settings persistence/CAS and passive/boot-bound network operations.
 They do not substitute for measuring current on the physical installation.

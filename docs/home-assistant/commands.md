@@ -1,15 +1,10 @@
-# Home Assistant → GW: příkazy vozidlu
+# Home Assistant to GW: vehicle commands
 
-První implementovaná operace je **`vehicle.refresh`**, stejná sekvence jako
-Refresh v telefonu: bounded wake/394 a ověření novou platnou SOC odpovědí 3E0.
-Refresh sám nenastavuje režim nabíjení ani neovládá AC charger. Úspěch znamená
-obnovení dat; skutečné zahájení nabíjení musí řízení ověřit zvlášť podle stavu
-vozidla nebo výkonu/proudu chargeru.
+The first implemented operation is **`vehicle.refresh`**, using the same sequence as Refresh in the phone app: bounded wake/394 and confirmation by a new valid 3E0 SOC reply. Refresh does not set charging mode or control the AC charger. Success means the data was refreshed; charging must be checked separately using vehicle state or charger power/current.
 
-## Tlačítko v HA
+## HA button
 
-Po OTA a MQTT discovery přibude u zařízení **Refresh vehicle**, obvykle
-`button.ecmpilot_gateway_refresh_vehicle`. Lze jej stisknout v HA nebo volat:
+After OTA and MQTT discovery, the device exposes **Refresh vehicle**, usually `button.ecmpilot_gateway_refresh_vehicle`. Press it in HA or call:
 
 ```yaml
 action: button.press
@@ -17,108 +12,73 @@ target:
   entity_id: button.ecmpilot_gateway_refresh_vehicle
 ```
 
-Hotový obsah jednoho skriptu je v [opel-refresh-script.yaml](opel-refresh-script.yaml).
-Přejmenovanou entitu oprav podle skutečného ID. Tlačítko nevyžaduje dostupný SOC:
-právě refresh jej může získat. Vypnutý MQTT, testovací režim, pozastavený CAN nebo
-nepodporovaný profil neposkytnou fyzický refresh. Stisk tlačítka sám nepotvrzuje
-dokončení ani nabíjení. Tlačítko připraví nové ID a aktuální boot automaticky.
-ID kombinuje čas v mikrosekundách se dvěma náhodnými 16bitovými částmi;
-každý rozsah `range(0, 65536)` se vejde do limitu Jinja sandboxu v HA.
+A complete single-script example is in [opel-refresh-script.yaml](opel-refresh-script.yaml). Adjust the entity ID if it was renamed. The button does not require an available SOC: obtaining it is the purpose of refresh. Disabled MQTT, test mode, suspended CAN or an unsupported profile cannot provide a physical refresh. Pressing the button alone does not confirm completion or charging. The button automatically supplies a new ID and the current boot value. Its ID combines a microsecond timestamp with two random 16-bit parts; each `range(0, 65536)` fits the HA Jinja sandbox limit.
 
-## Obálka a topics pro Node-RED / mqtt.publish
+## Envelope and topics for Node-RED / mqtt.publish
 
-Prefix zůstává sestavovací `ecmpilot`. U instalace se sériovým číslem
-`288485b41554` je `<node>` **`ecmpilot_gw_288485b41554`**. U jiného zařízení
-použij jeho MAC/node.
+The build-time prefix is `ecmpilot`. For an installation with serial `288485b41554`, `<node>` is **`ecmpilot_gw_288485b41554`**. Use the corresponding MAC/node for another device.
 
-| Topic | Obsah | QoS / retain |
+| Topic | Contents | QoS / retain |
 | --- | --- | --- |
-| `ecmpilot/<node>/command/info` | `v`, aktuální `boot`, seznam operací a `request_topic` | 1 / ano |
-| `ecmpilot/<node>/command/request` | Požadavek HA/Node-RED | 1 / **ne** |
-| `ecmpilot/<node>/command/response` | Přijetí, odmítnutí, výsledek nebo odpověď na dotaz | 1 / ne |
+| `ecmpilot/<node>/command/info` | `v`, current `boot`, operation list and `request_topic` | 1 / yes |
+| `ecmpilot/<node>/command/request` | HA/Node-RED request | 1 / **no** |
+| `ecmpilot/<node>/command/response` | Acceptance, rejection, result or query reply | 1 / no |
 
-Načti `boot` z info topicu; po novém bootu GW se změní. Nové příkazy musí
-použít aktuální hodnotu. Info topic sám nic neprovádí. Účet GW na brokeru musí
-mít právo číst request topic a zapisovat své stavové, discovery a response topics.
+Read `boot` from the info topic; it changes after a new GW boot. New commands must use the current value. The info topic itself performs no action. The GW broker account must be allowed to read the request topic and publish its state, discovery and response topics.
 
-Požadavek (boot níže je pouze příklad, nahraď skutečným):
+Request example (replace the example boot with the actual value):
 
 ```json
 {"v":1,"id":"00000000000000000000000000000001","boot":"0123456789abcdef0123456789abcdef","op":"vehicle.refresh","args":{}}
 ```
 
-ID je 32 malých hexadecimálních znaků. **Nová zamýšlená akce = nové ID.**
-Transportní opakování stejné akce musí zachovat ID i obsah. GW uchovává výsledek
-refresh příkazu v RAM 10 minut od dokončení a duplicitní doručení v této době
-neopakuje fyzickou práci. Také odmítnutí Busy se uchová: další zamýšlený pokus
-za 5 minut musí mít nové ID. Cache sdílí 256 míst s telefonem, plná cache odmítá
-nové akce. Reboot cache zruší; starý `boot` potom příkaz neautorizuje.
+IDs contain 32 lowercase hexadecimal characters. **A new intended action needs a new ID.** Transport retries of the same action must preserve both ID and content. GW retains refresh results in RAM for ten minutes after completion; duplicate delivery within that window does not repeat physical work. Busy rejections are cached too: another intended attempt five minutes later needs a new ID. The cache shares 256 entries with the phone and rejects new actions when full. Reboot clears the cache; an old `boot` no longer authorizes a command.
 
-Maximální request má 512 bajtů. Cizí/duplicitní JSON klíče, nesprávné typy,
-vnořené neplatné zprávy a nepodporované operace se odmítají nebo zahazují.
-Zprávy dodané brokerem s příznakem retained se zahazují bez vykonání. Používej
-clean session a retain=false; runtime GW používá čistou MQTT session. Zprávy
-čekající lokálně ve frontě déle než 5 sekund nebo přes reconnect se neprovedou.
+The maximum request size is 512 bytes. Unknown/duplicate JSON keys, wrong types, invalid nested messages and unsupported operations are rejected or discarded. Messages delivered by the broker with the retained flag are discarded without execution. Use a clean session and `retain=false`; GW uses a clean MQTT session. Messages waiting in the local queue for more than five seconds or across a reconnect are not executed.
 
-## Výsledek a dotaz
+## Results and queries
 
-Odpověď má `v:1`, `type:status`, `boot`, `reply_to`, `op` a `command`:
+A response contains `v:1`, `type:status`, `boot`, `reply_to`, `op` and `command`:
 
 ```json
 {"v":1,"type":"status","boot":"0123456789abcdef0123456789abcdef","reply_to":"00000000000000000000000000000001","op":"vehicle.refresh","command":{"id":"00000000000000000000000000000001","revision":1,"domain_rev":1,"phase":"accepted","error":null}}
 ```
 
-`accepted` je přijetí do řízení. Další zpráva se stejným `reply_to` přinese:
+`accepted` means admission to the controller. A later message with the same `reply_to` reports:
 
-- `succeeded`: refresh potvrzen novou platnou CAN odpovědí.
-- `failed`: explicitní chyba existujícího controlleru.
-- `unknown`: výsledek nepotvrzen, např. `bsi_wake_timeout`,
-  `vehicle_reply_timeout`, `can_tx_failed` nebo `unconfirmed`.
-- `rejected`: požadavek nebyl přijat, např. `busy`, `boot_changed`,
-  `unsupported_operation`, `invalid_argument`.
+- `succeeded`: refresh confirmed by a new valid CAN reply.
+- `failed`: an explicit error from the existing controller.
+- `unknown`: unconfirmed outcome, for example `bsi_wake_timeout`, `vehicle_reply_timeout`, `can_tx_failed` or `unconfirmed`.
+- `rejected`: not admitted, for example `busy`, `boot_changed`, `unsupported_operation` or `invalid_argument`.
 
-QoS1 může doručit odpověď vícekrát. Výsledek zpracuj podle
-`command.id` a `command.revision`. `succeeded` **není potvrzení nabíjení**.
-Controller omezuje refresh/charge operaci na 25 s, sdílená obálka na 35 s.
-Volající má počkat přibližně 40 s; při výpadku transportu lze dotázat cache:
+QoS 1 can deliver a response more than once. Process results by `command.id` and `command.revision`. `succeeded` **does not confirm charging**. The controller limits a refresh/charge operation to 25 seconds; the shared envelope allows 35 seconds. Callers should allow about 40 seconds. If transport fails, query the cache:
 
 ```json
 {"v":1,"id":"00000000000000000000000000000002","boot":"0123456789abcdef0123456789abcdef","op":"command.get","args":{"command_id":"00000000000000000000000000000001"}}
 ```
 
-`reply_to` je ID dotazu, `command.id` původní akce. Dotaz nikdy nebudí auto.
-`result_unknown` znamená chybějící/ztracený výsledek, nikoli prokázané neprovedení
-akce. MQTT dotazy nemohou přebírat účtenky telefonního klienta.
+`reply_to` is the query ID; `command.id` identifies the original action. A query never wakes the car. `result_unknown` means a missing/lost result, not proof that the action was never executed. MQTT queries cannot retrieve phone-client receipts.
 
-## Vlastnictví a další operace
+## Task ownership and future operations
 
 ```text
-MQTT callback → bounded request queue → UDP command owner/cache
-                                      → CPU1 vehicle controller → TaskCan
-MQTT publisher ← bounded response queue ← admission / terminal receipt
+MQTT callback -> bounded request queue -> UDP command task/cache
+                                      -> CPU1 vehicle controller -> TaskCan
+MQTT publisher <- bounded response queue <- admission / terminal receipt
 ```
 
-MQTT a telefon se vzájemně nepřepíšou: souběžná explicitní akce vrací Busy.
-Automatický refresh/charge limiter si zachovají současnou prioritu a pravidla.
-Discovery, reconnect, telemetrie a čtení výsledků nevyvolávají refresh.
+MQTT and phone actions cannot overwrite each other: concurrent explicit actions return Busy. Automatic refresh and Charge limit retain their existing priorities and rules. Discovery, reconnect, telemetry and result queries do not trigger refresh.
 
-Verze obálky, explicitní `op` a samostatné `args` umožňují další operace přidat
-po jedné. Následující operace zatím přes MQTT **nejsou povolené**:
+Envelope versioning, explicit `op` and separate `args` allow operations to be added individually. The following operations are **not yet enabled over MQTT**:
 
-| Budoucí op | Navazující existující řízení |
+| Future operation | Existing controller sequence |
 | --- | --- |
-| `climate.set` | Předehřev Start/Stop, ověření odezvou |
-| `charge.mode.set` | Immediate/deferred a lokální čas, včetně konfliktů revizí |
-| `climate.programs.set` | Změna nativních týdenních programů s compare-and-set |
+| `climate.set` | Preconditioning Start/Stop with response validation |
+| `charge.mode.set` | Immediate/delayed mode and local time, including revision conflicts |
+| `climate.programs.set` | Native weekly programs with compare-and-set |
 
-Při rozšíření se doplní validátor argumentů, pravidla konfliktů/revizí a testy;
-nebude se přidávat druhý CAN vysílač. AC charger zůstává samostatně řízený z HA.
+Extensions must add argument validation, conflict/revision rules and tests, not another CAN transmitter. The AC charger remains separately controlled by HA.
 
-## Ověření
+## Verification
 
-`tests/test_ha_commands.py` vykonává skutečný MQTT adaptér, společnou cache,
-controller a simulované CAN readbacky. `tests/test_lcd_telemetry.py` kontroluje
-discovery a oddělení tlačítka od telemetrie. Sestavení ESP ověřuje kompilaci
-front a fragmentovaného MQTT příjmu proti skutečnému ESP-IDF API. Živý MQTT broker,
-stisk tlačítka v HA a vozidlo musí následně ověřit uživatel; offline testy
-neprokazují, že refresh fyzicky zahájí nabíjení.
+`tests/test_ha_commands.py` exercises the actual MQTT adapter, shared cache, controller and simulated CAN readbacks. `tests/test_lcd_telemetry.py` checks discovery and separation of the button from telemetry. The ESP build verifies queues and fragmented MQTT reception against the actual ESP-IDF API. A live broker, the HA button and vehicle response still require installation checks; offline tests do not establish that refresh physically starts charging.

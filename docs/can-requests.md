@@ -1,6 +1,6 @@
 # INFO CAN requests
 
-Current state: **2026-11-04**, owner's Opel Corsa-e. All identifiers and payload
+Current state: **2026-11-04**, test Opel Corsa-e. All identifiers and payload
 bytes below are hexadecimal. This is the reference for requests; implementation
 details are in [Vehicle control](vehicle-control.md). The default GW connection
 is **INFO CAN, 125 kbit/s**, not OBD HSCAN1.
@@ -15,7 +15,7 @@ is **INFO CAN, 125 kbit/s**, not OBD HSCAN1.
 | Start / stop preconditioning | `31B` + `11B`, both DLC 7 | New `2E0` ASAP acknowledgement and active/inactive feedback | BSI reports the requested state; not a measured cabin temperature |
 | Edit four preconditioning programs | `31B` + `11B`, both DLC 7 | New matching programs from both `2E0` and `0E0` | Native vehicle programs read back, not a phone/cloud timer |
 
-The owner has observed working wake/refresh and uses preconditioning. The
+Wake/refresh and preconditioning have been exercised on the test vehicle. The
 recordings corroborate charge-time changes, delayed mode and preconditioning
 Start/Stop feedback. This does not validate every source-defined flag or every
 vehicle condition. Observations and source-only candidates are kept separate below.
@@ -28,7 +28,7 @@ Ready means raw `036` Normal no older than **300 ms**, sustained for **200 ms**,
 with another `036` reception during settling. A forced/cached Normal does not
 release a command. BSI readiness loss can re-enter wake within the same budget.
 
-`401`, DLC 2, `00 02` is the other owner-observed INFO wake path. For controlled
+`401`, DLC 2, `00 02` is the other observed INFO wake path. For controlled
 experiments, the ID and two bytes can be overridden through varstore; see
 [wake configuration](info-can-wake.md). This does not establish that the same
 cause-bit layout applies to both IDs. GW does not transmit cluster ID `5DF`.
@@ -50,7 +50,7 @@ and a receipt timestamp at/after request submission. The value need not change.
 That proves reception, not the age of the source ECU's underlying measurement.
 For the charge-mode preamble, the expected new observation is instead `160`.
 
-**Owner-confirmed, 2026-11-04:** standalone refresh updates GW/phone data but
+**Vehicle-validated, 2026-11-04:** standalone refresh updates GW/phone data but
 does **not** update the cloud in the tested scenario, including repeated refreshes.
 Changing the stored charging start time does update the cloud; see `35B` below.
 Finishing the sequence does not send a vehicle sleep command.
@@ -84,13 +84,13 @@ same **25 s** operation deadline. A lost reply retries the prepared target;
 a real BSI readiness loss requires the preamble again. `31A` supplies secondary
 schedule observations, not the primary acknowledgement.
 
-**Owner-confirmed, 2026-11-04:** changing the stored start time through the
+**Vehicle-validated, 2026-11-04:** changing the stored start time through the
 corrected app/GW works and **also updates vehicle data in the cloud**, including
 when the vehicle is not charging and delayed charging is off. The observed
 working path is the sequence above (wake if needed, 394 preamble, then 35B time
 change). This does not establish that a standalone 35B or resending the unchanged
 time triggers an upload. Matching 160 confirms the stored setting; cloud update
-was checked separately by the owner, not acknowledged by that CAN frame.
+was checked separately during the vehicle test, not acknowledged by that CAN frame.
 
 Actual charging indication comes from **`396` ChargingHmiState**, corroborated
 against captures. Schedule mode, BSI Normal, the plug indication and source
@@ -107,7 +107,7 @@ resume at the vehicle's stored time.
 `31B` byte 0 bit 7 is availability; bit 6 requests immediate preconditioning.
 Start uses `C0`, Stop uses `80`, followed by six bytes preserving native programs
 1/2. `11B` starts with `00` and carries programs 3/4. These are a request pair;
-do not replay the captured owner's schedule as a hardcoded template.
+do not replay the captured vehicle schedule as a hardcoded template.
 
 The controller wakes/settles BSI, reads fresh coherent `2E0`/`0E0`, sends the
 pair and waits for new feedback. **It does not send 394.** `2E0` byte 0 bit 2 is
@@ -138,10 +138,10 @@ permission to make GW transmit another unit's periodic frames.
 | `2A9` | Source-defined connected-phone status | Not a verified status of the vehicle's cellular modem; not observed in the reviewed captures |
 
 Preconditioning Start/Stop capture `info_precond.csv` contains no `394`; all
-`3A9` samples there are `00 00`. The owner observes normal cloud updates while
+`3A9` samples there are `00 00`. Normal cloud updates are observed while
 preconditioning keeps INFO awake. An event-triggered upload or a broader awake
 vehicle state is plausible, but the responsible mechanism is **not identified**.
-Changing the stored charging time is now an owner-confirmed path to a cloud data
+Changing the stored charging time is now a vehicle-validated path to a cloud data
 update, unlike standalone refresh. The exact internal upload mechanism and a
 separate upload-only command remain unidentified.
 
@@ -173,7 +173,7 @@ attributions, not independent identification of a physical sender.
 | `logs/info_precond.csv` | 31B/11B Start/Stop and 2E0 feedback; four stored programs |
 | `logs/info_soc57_refresh.csv` | SOC/range reference: 57%, 120 km |
 | `logs/info_charging.csv` | Charging-HMI comparison, energy search without a supported energy decoder |
-| Owner GW logs/tests; 2026-11-04 confirmation | Wake/refresh promptly updates GW/phone, not cloud; successfully changing the stored charging time also updates cloud data |
+| GW logs and vehicle tests; 2026-11-04 confirmation | Wake/refresh promptly updates GW/phone, not cloud; successfully changing the stored charging time also updates cloud data |
 
 `ESP_OK` in a TX log means driver submission. A GVRET local TX echo has that same
 limit: neither proves physical ACK, vehicle acceptance or a cloud transaction.

@@ -25,7 +25,7 @@
 
 - Add explicit HA-to-GW MQTT vehicle.refresh requests, a discovered refresh
   button, boot-bound versioned envelopes and correlated result/query messages.
-  Queue input to the existing UDP command owner, reuse phone admission/cache
+  Queue input to the existing UDP command task, reuse phone admission/cache
   and physical readback, and preserve TaskCan-only transmission. Do not expose
   climate/schedule commands until their MQTT adapters are implemented.
 
@@ -77,7 +77,7 @@
   after a manual/automatic refresh sequence finishes. Persist configuration with
   revision checks and retain explicit receipts before reusing the controller.
 
-- Analyze the owner-labelled continuous AC-charge capture against the final
+- Analyze the event-labelled continuous AC-charge capture against the final
   delayed-mode transition and cloud energy references. Document why31A is mode,
   not active charging; review3E1 as an unknown EV layout and preserve raw bytes.
   Add reproducible bounded energy/float searches; no HV-energy signal is inferred
@@ -148,7 +148,7 @@
   Wake-up -> Normal in34.676ms; no preceding direct OBC request or transaction
   ACK is captured. Document exact timing and standby/driving comparisons.
 - Label the observed BSI cause byte in the INFO DBC without changing its layout.
-  Attribute nine owner-approved unit004 messages to IC; preserve upstream sender
+  Attribute nine reviewed unit004 messages to IC; preserve upstream sender
   provenance and keep ambiguous4A4 and older startup frames separate. Regenerate
   against five captures,53971 frames/115 IDs; adapt317 DLC8 ->5. Firmware unchanged.
 
@@ -158,7 +158,7 @@
   regression tests; identify individual script tests by their owned DOM prefix.
 
 - Add manual Home "Deep sleep · CAN wake" test. Coordinate CPU1 CAN uninstall
-  and CPU0 Wi-Fi stop through raw varstore owner acknowledgements, then arm
+  and CPU0 Wi-Fi stop through raw varstore task acknowledgements, then arm
   GPIO16 LOW/EXT0 only and hold TX15 recessive. No timer or automatic sleep rule.
   Restore peripherals on hand-off/entry errors; log CAN wake after fresh boot.
 
@@ -217,18 +217,18 @@
 ## 0.5.0 — 2026-10-27
 
 - 2026-10-28, version unchanged: validate the INFO DBC against 31,275 real frames / 105 IDs, adapt six DLCs, add raw-only 7A4 and expose the 3E0 byte-0 SOC candidate at 70 percent. Retain the full source baseline and originals; report per-field ranges/sentinels and source discrepancies. Remaining energy on INFO is unresolved. Add reproducible capture checks without firmware changes.
-- 2026-10-28, version unchanged: document INFO telematics captures in `PSA_telematic.md`, including the independently owner-confirmed 03:02 -> 03:01 charge-time update in `0x35B` and `0x160`, 82.303 ms request-to-status timing, wake/hold candidates and remaining validation. Update documentation confidence without changing firmware or generated DBC layouts.
+- 2026-10-28, version unchanged: document INFO telematics captures in `PSA_telematic.md`, including the independently vehicle-validated 03:02 -> 03:01 charge-time update in `0x35B` and `0x160`, 82.303 ms request-to-status timing, wake/hold candidates and remaining validation. Update documentation confidence without changing firmware or generated DBC layouts.
 - 2026-10-28, version unchanged: standardize process-data voltage/current/temperature on mV/mA/mC, keeping power in W and percentages in tenths. Rename affected signals/enums and update descriptors, exact CAN conversions, UDP scales/ranges, bench seeds and tests. Phone wire units remain unchanged; quarter-volt CAN readings retain full precision in mV.
 - 2026-10-28, version unchanged: fix Varstore HTTP out-of-memory after adding CAN signals. Stream `/api/vars` JSON in bounded 1 KiB chunks without building a full cJSON tree/output copy; preserve the API, browser pagination/filtering and complete export. Verify the full registry with JSON allocation disabled, escaping, large registries and failed HTTP chunks.
 - 2026-10-28, version unchanged: add a separate 125 kbit/s INFO-DIV DBC for all 376 source IDs, with ECU-prefixed names, 252 fixed-CAN layouts and 124 ISO-TP wire layouts. Preserve original application/alternative layouts and Apache provenance; check strict reload, synthetic bit coverage, roundtrips and short transport frames. No INFO vehicle capture validation or firmware change.
-- 2026-10-28, version unchanged: decode owner-confirmed HS1 0x5C3 SOC and cell-sum-supported voltage into phone varstore inputs at 500 kbit/s, with startup voltage gating, unavailable/range checks and CAN producer ownership. Add diagnostic-only candidate HVAC/outside/odometer handlers and document the phone field inventory. Verify captured payloads through the real varstore/UDP path; physical heating/charging commands remain unimplemented.
+- 2026-10-28, version unchanged: decode vehicle-validated HS1 0x5C3 SOC and cell-sum-supported voltage into phone varstore inputs at 500 kbit/s, with startup voltage gating, unavailable/range checks and CAN producer ownership. Add diagnostic-only candidate HVAC/outside/odometer handlers and document the phone field inventory. Verify captured payloads through the real varstore/UDP path; physical heating/charging commands remain unimplemented.
 - 2026-10-28, version unchanged: add the explicit Home CAN wake-up pulse test. Queue one request through varstore, stop TWAI on CPU1, drive TXD with three 10 us ROM busy-waits inside an IRAM critical section, then restore listen-only routing/reception. Publish completion/error and RX pause, expire delayed requests, and verify request/UI behaviour offline. No flashing or vehicle transmission during development.
-- 2026-10-28, version unchanged: document physical CAN wake-up timing and a proposed ESP32 RMT test through the Waveshare transceiver; record the owner-run 68-ID scan with no vehicle RX. No firmware change or new vehicle transmission.
+- 2026-10-28, version unchanged: document physical CAN wake-up timing and a proposed ESP32 RMT test through the Waveshare transceiver; record the vehicle 68-ID scan with no vehicle RX. No firmware change or new vehicle transmission.
 - 2026-10-28, version unchanged: replace the HS1 reviewed-field whitelist with a database-first export for all three captures: 89 IDs, 1,161 signals, ECU-prefixed names, unverified/default-only fields and in-bounds prefixes retained, 12 proven out-of-payload fields excluded. Preserve alternatives, cell/temperature corrections, Apache provenance and a field audit; verify all 181,002 frames. Firmware unchanged.
-- 2026-10-28, version unchanged: add a standalone PCAN recorded-ID wake scanner with hardcoded 68/89-ID capture profiles, bounded one-enqueue trials, finally-protected hardware resets, wake-candidate stop and JSONL evidence. Verify cleanup/stop behavior offline; the owner later completed the 68-ID profile without vehicle RX.
+- 2026-10-28, version unchanged: add a standalone PCAN recorded-ID wake scanner with hardcoded 68/89-ID capture profiles, bounded one-enqueue trials, finally-protected hardware resets, wake-candidate stop and JSONL evidence. Verify cleanup/stop behavior offline; a later vehicle test completed the 68-ID profile without vehicle RX.
 - 2026-10-28, version unchanged: analyse the passive OBD 6/14 HS1 capture and add a reproducible, capture-scoped DBC with 19 reviewed messages and raw fallbacks for all remaining observed IDs. Record sender candidates, field confidence, source corrections, Apache-2.0 provenance and full-capture decoding checks. No firmware mappings or vehicle commands are added.
 - 2026-10-28, version unchanged: paginate Varstore at 14 matching signals per page, with Previous/Next and page/range indicators. Reset the page when filtering; retain page and edited inputs during polling. JSON export still contains all signals.
-- Add a component-based Waveshare board power budget, using the owner's whole-board readings only as a checksum.
+- Add a component-based Waveshare board power budget, using the recorded whole-board readings only as a checksum.
 
 - 2026-10-28, version unchanged: add a CPU1 passive CAN RX runtime process (priority 8), listen-only TWAI with no transmit API, 128-frame RX queue and bounded batches. Default Waveshare GPIO15/16 and configurable 500 kbit/s starting rate.
 - Publish receiver health/loss counters and diagnostic last-frame data through varstore. Reserve an acquisition-only vehicle mapping module; no vehicle signals or commands are inferred yet.

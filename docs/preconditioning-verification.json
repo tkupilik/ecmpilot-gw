@@ -59,7 +59,7 @@
     "tests/test_info_can_dbc.py": "95ec999f59a2e364ac960038a31c31b4872dc5acae43451a6c3f288b557a0830"
   },
   "limits": [
-    "The source capture is acknowledged by the original app; physical HVAC operation was not checked by the owner.",
+    "The source capture is acknowledged by the original app; physical HVAC operation was not physically checked.",
     "No new GW transmission or vehicle operation was performed during implementation/testing.",
     "The phone update still needs the new gateway firmware for the advertised capability.",
     "No measured cabin-temperature field is assigned. The bounded byte-pattern search is not exhaustive for packed fields or other buses."

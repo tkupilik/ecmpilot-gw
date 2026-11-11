@@ -2,17 +2,17 @@
 
 The Android **Unavailable** label came from missing INFO producers of
 `charge.state` and `charge.connected`, not a failed range/SOC conversion. The
-owner's `396/Unused1` observation led to a corroborated **reported charging HMI**
+recorded `396/Unused1` observation led to a corroborated **reported charging HMI**
 field. It now feeds the existing UDP/HA state contract through varstore and the
 vehicle task. Charging mode/time remain separate. Charging power, ETA and HV
 energy remain unknown; no percentage/ETA is converted into invented watts.
 
 Input: [info_charging.csv](../logs/info_charging.csv), 95,796 frames, 99 IDs,
-495.768779 seconds. The owner confirms continuous AC charging before the final
+495.768779 seconds. Vehicle checks confirm continuous AC charging before the final
 delayed-mode command, at approximately 2.5 kW. At that power the whole recording
 represents about **0.344 kWh AC input**, consistent with the approximate 0.4 kWh
 observation. This is not a measurement of net energy stored in the battery.
-The owner reports that BSI battery values update only following refresh.
+The installation record reports that BSI battery values update only following refresh.
 
 [Machine-readable evidence](info-charging-analysis.json) contains the input
 SHA-256, payload change times/CSV lines, cross-capture mode counts, complete
@@ -90,7 +90,7 @@ keeps the original INFO source JSON unchanged.
 | Raw HMI | Source meaning | Normalized `charge.state` | Evidence on this vehicle |
 | ---: | --- | --- | --- |
 | 0 | Disconnected | 0 disconnected | Driving/standby/preconditioning contrast; initial/default or cached samples can disagree with actual charging. |
-| 1 | In progress | 2 charging | Owner-confirmed charging capture; repeated start/delay contrast. |
+| 1 | In progress | 2 charging | Vehicle-validated charging capture; repeated start/delay contrast. |
 | 2 | Failure detected | 4 fault | Source enum only; not observed. |
 | 3 | Stopped | 1 waiting | Two captures after postponed-mode requests; the separate mode marks this as delayed charging. |
 | 4 | Finished | 3 complete | Source enum only; not observed. |
@@ -107,7 +107,7 @@ derived signals are disabled to retain one producer.
 
 The older charging-named8% captures still report0. Their exact physical charging
 and refresh timing is not independently established here. Together with the
-owner's observation about BSI caching, this prevents claiming HMI0 always proves
+recorded observation about BSI caching, this prevents claiming HMI0 always proves
 physical cable removal. The UI displays the **reported** BSI state; reconnecting
 does not wake/refresh the vehicle. States2/4 and unplugged transitions still
 need physical confirmation. No change to vehicle command sequencing is made.
@@ -117,7 +117,7 @@ need physical confirmation. No change to vehicle command sequencing is made.
 | Field | Evidence | Decision |
 | --- | --- | --- |
 | `3E1` source `CHARGE_STATUS`, byte5 bits7..6 | All376 payloads are `00 00 00 80 00 00 00`; source status stays0 throughout confirmed charging. | Not usable as an external AC-charge flag on this Corsa-e. Export `BSI_Unknown3E1` raw bytes; preserve upstream definitions in source JSON. |
-| `1E7` plug-lamp request, byte7 bits5..4 | Raw1 after the first2 frames; remains1 after delayed mode. Earlier owner-labelled low-SOC charging captures have raw0. | A lamp request is not a reliable independent connected/charging state. |
+| `1E7` plug-lamp request, byte7 bits5..4 | Raw1 after the first2 frames; remains1 after delayed mode. Earlier event-labelled low-SOC charging captures have raw0. | A lamp request is not a reliable independent connected/charging state. |
 | `1E7` traction/power gauge, source9-bit field | Raw100/0% from0.49 to65.58s despite continuous charging; raw75/-12.5% until480.75s. Negative power may also be regeneration while driving. | Do not convert this alone into physical charging state. |
 | `39A` source range-gain charging rate | Only2 of378 frames end in03 (source interpretation6 km/h); the other376 report0 during known continuous charging and final delay. | A positive sample is worth investigating, but zero cannot mean stopped and no kW conversion is established. |
 | `31A` coarse remaining time | Raw126 at startup, usually0 later, brief raw2 samples. | Does not track continuous charging reliably; do not infer stopped/complete from zero. |
@@ -130,7 +130,7 @@ Android layout/protocol change.
 
 ## Energy and fixed capacity
 
-Apply the owner's **4/3 correction to energies only**:
+Apply the recorded **4/3 correction to energies only**:
 
 | Reference | HA value (kWh) | Corrected value (kWh) |
 | --- | ---: | ---: |

@@ -1,55 +1,28 @@
-# Plán řízení spotového nabíjení do 6:00
+# Spot-price charging plan with a 06:00 deadline
 
-Jde o návrh navazující části, nikoli nasazený plánovač. První realizovaná část
-je [explicitní refresh HA → GW](commands.md). Pro samotný plánovač je vhodný
-Node-RED s [JavaScript Function node](https://nodered.org/docs/user-guide/writing-functions):
-práce s polem cen a asynchronními výsledky je přehledná.
-Stejný postup lze napsat v automatizacích a šablonách HA.
+This is a design for a future stage, not a deployed scheduler. The first implemented part is [explicit HA-to-GW refresh](commands.md). Node-RED with a [JavaScript Function node](https://nodered.org/docs/user-guide/writing-functions) is a suitable way to handle price arrays and asynchronous results. The same logic can also be implemented with HA automations and templates.
 
-## Plánovač
+## Planner
 
-Vstupy: platné SOC a jeho stáří, cílové SOC, využitelná kapacita baterie,
-skutečný nabíjecí výkon/odhad účinnosti, dostupné ceny, povolení algoritmu,
-připojený kabel a cílový čas 6:00 v Europe/Prague. Změna cíle, cen, výkonu,
-SOC nebo dostupného času přepočítá budoucí plán.
+Inputs: valid SOC and observation age, target SOC, usable battery capacity, actual charging power/estimated efficiency, available prices, an algorithm enable switch, cable connection and a 06:00 deadline in Europe/Prague. Changes to the target, prices, power, SOC or available time recalculate the future plan.
 
 ```text
-potřebná energie = kapacita × max(0, cílové_SOC − SOC) / 100
-potřebný čas = potřebná energie / (výkon ze sítě × účinnost) + časová rezerva
+required_energy = capacity * max(0, target_SOC - SOC) / 100
+required_time = required_energy / (grid_power * efficiency) + time_margin
 ```
 
-Pro plné hodinové bloky lze zaokrouhlit čas nahoru a vybrat X nejlevnějších
-hodin. U nynější rozběhnuté hodiny se počítá jen zbývající část, stejně jako
-u případného kratšího posledního bloku. Časové bloky mají skutečný začátek a
-konec; samotné číslo hodiny není při změně letního/zimního času jednoznačné.
-Pokud zdroj cen dodává kratší intervaly, hodinový plán potřebuje jejich
-odpovídající průměr při předpokládaném konstantním výkonu v hodině.
+For complete hourly slots, round required time up and select the cheapest X hours. Count only the remaining part of the current hour, and the appropriate fraction of a shorter final slot. Slots have actual start/end timestamps; an hour number alone is ambiguous across daylight-saving transitions. If the price source supplies shorter intervals, an hourly plan needs their appropriate average under the assumption of constant power within that hour.
 
-Deadlinem je nejbližší budoucí 6:00. Když nejsou ještě dostupné ceny pro celý
-zbývající interval, plán se průběžně doplní podle předem zvolené náhradní
-strategie. Pokud zbývá právě potřebný čas plus rezerva, přednost dostane
-dokončení před cenou: charger se povolí i mimo původně vybrané levné bloky.
-Fyzicky nedostatečný výkon, nepřipojené auto nebo porucha musí vyvolat zprávu
-o nesplnitelném cíli; software nemůže garantovat plné nabití za těchto podmínek.
+The deadline is the next future 06:00. If prices are not yet available for the whole remaining window, extend the plan as prices arrive using a previously selected fallback strategy. When the remaining window equals required time plus margin, completion takes precedence over price: enable the charger even outside the originally selected cheap slots. Insufficient physical power, a disconnected car or a fault must report an unattainable target; software cannot guarantee a full charge under those conditions.
 
-## Vykonavatel plánu
+## Plan executor
 
-1. Aktivní a vybraný blok: povolit AC charger a ověřit přijetí nastavení.
-2. Pokud skutečné nabíjení neběží, poslat nový `vehicle.refresh` a zpracovat
-   přijetí i výsledek. Současně držet nejvýše jeden refresh v letu.
-3. Pořád nenabíjí: další zamýšlený pokus po 5 minutách dostane nové ID.
-   Duplikát transportu téhož pokusu používá původní ID a nic znovu neprovádí.
-4. Mimo vybraný blok: vypnout AC charger a ověřit skutečný konec nabíjení.
-   Pokud se nevypnul, požadavek podle rozhraní chargeru opakovat po 2 minutách.
-5. Dosažené cílové SOC: ukončit nabíjení. Při ručním vypnutí algoritmu zrušit
-   jeho čekající retry/plán; přesné chování chargeru při vypnutí se nastaví
-   podle uživatelovy preference, ne skrytým přepínačem.
+1. Inside an enabled, selected slot: enable the AC charger and verify acceptance.
+2. If charging is not actually running, send a new `vehicle.refresh` and process both acceptance and outcome. Keep at most one refresh in flight.
+3. Still not charging: another intended attempt after five minutes gets a new ID. A transport duplicate of the same attempt keeps its ID and executes nothing again.
+4. Outside a selected slot: disable the AC charger and verify charging has stopped. If it has not, retry through the charger interface after two minutes.
+5. Once target SOC is reached, stop charging. Manually disabling the algorithm cancels its pending retry/plan. Charger behaviour on disable must follow an explicit setting rather than a hidden policy.
 
-Stav povolení chargeru není totéž jako výkon tekoucí do auta. Počítá se také s
-rozběhem nabíjení, rezervou a změnou výkonu u vysokého SOC. Pokud budou dostupné
-měřené hodnoty, časový odhad se má kalibrovat podle skutečně dodané energie.
+Charger enable state is not the same as power flowing into the car. The design must account for startup time, margin and power changes at high SOC. If measured values are available, calibrate the time estimate against actual delivered energy.
 
-Pro realizaci další části bude potřeba určit entity cen (včetně zítřka),
-ovládání a výkonu/stavu AC chargeru, cílové SOC a parametr kapacity/rychlosti.
-V této změně se cenový plánovač ani žádný automatický pětiminutový retry
-neaktivují.
+Implementation still needs price entities (including tomorrow's prices), AC charger control and power/state entities, target SOC and capacity/rate parameters. This proposal does not activate a price scheduler or any automatic five-minute retry.

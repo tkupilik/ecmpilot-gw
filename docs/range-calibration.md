@@ -1,6 +1,6 @@
 # Corsa-e INFO range calibration
 
-2026-11-03. The owner supplied a MyOpel screenshot for the same vehicle state as
+2026-11-03. The reference material includes a MyOpel screenshot for the same vehicle state as
 `logs/info_soc57_refresh.csv`: **57% SOC and 120 km range**.
 
 | Observation | Capture evidence | Interpretation |

@@ -1,7 +1,7 @@
 # Paste as one script in HA's script YAML editor.
 # Verify this button entity ID if HA renamed it.
-alias: Opel – refresh vozidla
-description: Explicitní refresh přes GW, stejná sekvence jako v telefonu.
+alias: Opel - refresh vehicle
+description: Explicit refresh through the gateway, using the same sequence as the phone app.
 mode: single
 sequence:
   - action: button.press

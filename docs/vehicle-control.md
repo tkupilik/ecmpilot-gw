@@ -104,7 +104,7 @@ standby and Wi-Fi reconnects. Polling never renews them. ESP restart/deep sleep
 loses this cache. Source ECUs may themselves repeat old measurements: a new CAN
 receipt is not proof of a new battery measurement or cloud upload.
 
-**Owner-confirmed, 2026-11-04:** phone and timer refreshes update GW/phone data,
+**Vehicle-validated, 2026-11-04:** phone and timer refreshes update GW/phone data,
 but standalone refresh does not update the cloud in the tested scenario. Both
 execute the same wake/394 sequence. A successful stored charging-time change
 (wake/394/35B) also updates cloud data, including with delay off and no active

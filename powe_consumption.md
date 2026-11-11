@@ -58,7 +58,7 @@ Add the ~17.7 mA reference non-ESP subtotal to one independently selected MCU re
 | RX HT20 reference + subtotal | **~51.3 mA** |
 | TX peak reference + subtotal | **~147.6 mA equivalent peak**, not average |
 
-**Owner's checksum, reported 2026-10-28:** approximately **60 mA at 12 V "without firmware"**; readings varying **30-60 mA with our firmware**. The independently calculated operating references are of the same order and make these readings plausible. They do not identify individual component contributions, the duty cycle, a 45 mA average, or the actual RF peak. "Without firmware" does not establish reset-held/MCU-off operation or a 60 mA hardware floor.
+**Whole-board reference measurement, recorded 2026-10-28:** approximately **60 mA at 12 V "without firmware"**; readings varying **30-60 mA with our firmware**. The independently calculated operating references are of the same order and make these readings plausible. They do not identify individual component contributions, the duty cycle, a 45 mA average, or the actual RF peak. "Without firmware" does not establish reset-held/MCU-off operation or a 60 mA hardware floor.
 
 If a repeatable measurement disagrees, check real converter losses, interface logic, memory/LED activity, USB backfeed and instrument averaging. Keep the unexplained difference visible rather than adjusting ESP current to force agreement. Missing measurement details: exact image, PCB/modification state, Wi-Fi/AP state, USB/CAN/RS485 connections, termination and averaging interval.
 
@@ -133,4 +133,4 @@ For checksum testing, use the same 12.0 V supply with USB disconnected. Record i
 - **RTC:** [NXP PCF85063A rev.7.3](https://www.nxp.com/docs/en/data-sheet/PCF85063A.pdf): 0.22 uA typical timekeeping at 3.3 V.
 - **ESP32:** [Espressif S3 datasheet v2.2](https://documentation.espressif.com/esp32-s3_datasheet_en.pdf), tables 5-7, 5-9, 5-10: CPU, RF, sleep reference states and embedded-PSRAM caveat.
 
-Whole-board observations are owner-provided checksum data. No individual component current was measured in this review.
+Whole-board observations are recorded whole-board reference data. No individual component current was measured in this review.

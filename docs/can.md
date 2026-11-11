@@ -51,7 +51,7 @@ BSD runtime. No `components/ufrm` dependency or LCD GPIO mapping is imported.
 
 The alert task waits on SDK notifications and signals TaskCan; it does not
 decode frames or access sockets. TaskCan owns the TWAI v2 handle, driver state
-changes, receive loop and decoder. Bus-off/recovery is serviced by that owner.
+changes, receive loop and decoder. Bus-off/recovery is serviced by the CAN task.
 Initialization failure publishes a fault while web/UDP diagnostics remain usable.
 IRAM interrupt support does not make finite RX queues lossless during CPU stalls.
 

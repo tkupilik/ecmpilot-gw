@@ -58,25 +58,25 @@ class HaCardTests(unittest.TestCase):
 
     def test_unchanged_values_stay_fresh_then_age_without_new_messages(self):
         fresh = self.template.render()
-        self.assertIn('Data právě teď', fresh)
-        self.assertIn('Odloženo', fresh)
+        self.assertIn('Updated just now', fresh)
+        self.assertIn('Delayed', fresh)
         self.wall += 301
         stale = self.template.render()
-        self.assertIn('Data před 5 min', stale)
+        self.assertIn('Last vehicle data 5 min ago', stale)
         self.assertIn('<font color="#8b929a" size="7">', stale)
         # The SOC value did not change, but a real new observation renews it.
         self.attrs['received_at'] = self.wall
         self.attrs['age_s'] = dict.fromkeys(self.attrs['age_s'], 301)
         self.attrs['age_s']['soc_pct'] = 0
         renewed = self.template.render()
-        self.assertIn('Data právě teď', renewed)
+        self.assertIn('Updated just now', renewed)
         self.assertIn('<font size="7">', renewed)
-        self.assertIn('<font color="#8b929a">Okolní teplota 5.4 °C</font>', renewed)
+        self.assertIn('<font color="#8b929a">Ambient temperature 5.4 °C</font>', renewed)
 
     def test_missing_diagnostics_do_not_hide_available_values_or_claim_freshness(self):
         self.attrs = {}
         text = self.template.render()
-        self.assertIn('Data nejsou k dispozici', text)
+        self.assertIn('No vehicle data', text)
         self.assertIn('<strong>57</strong>', text)
         self.assertIn('<font color="#8b929a" size="7">', text)
 
@@ -84,15 +84,15 @@ class HaCardTests(unittest.TestCase):
         self.attrs['age_s']['soc_pct'] = 120
         self.wall += 60
         self.values[self.age_entity] = 'unavailable'
-        self.assertIn('Data před 3 min', self.template.render())
+        self.assertIn('Last vehicle data 3 min ago', self.template.render())
         self.attrs['age_s']['soc_pct'] = None
-        self.assertIn('Data nejsou k dispozici', self.template.render())
+        self.assertIn('No vehicle data', self.template.render())
 
     def test_gateway_disconnect_does_not_show_cached_values_as_online(self):
         self.values = dict.fromkeys(self.values, 'unavailable')
         text = self.template.render()
-        self.assertIn('GW nedostupná', text)
-        self.assertIn('Data nejsou k dispozici', text)
+        self.assertIn('GW offline', text)
+        self.assertIn('No vehicle data', text)
         self.assertNotIn('<strong>57</strong>', text)
 
     def test_gateway_online_without_any_vehicle_observations(self):
@@ -103,9 +103,9 @@ class HaCardTests(unittest.TestCase):
                 self.values[self.gateway_entity] = enabled
                 text = self.template.render()
                 self.assertIn('GW online', text)
-                self.assertNotIn('GW nedostupná', text)
-                self.assertIn('BSI nedostupné', text)
-                self.assertIn('Data nejsou k dispozici', text)
+                self.assertNotIn('GW offline', text)
+                self.assertIn('BSI unavailable', text)
+                self.assertIn('No vehicle data', text)
                 self.assertNotIn('<strong>57</strong>', text)
 
 

@@ -17,7 +17,7 @@ ranges, source paths, alternate locations and counter/checksum statistics.
 ## Findings
 
 Follow-up: [charging review](../info-charging-analysis.md) adds3E1 to unknown vehicle
-layouts. In the owner's confirmed continuous AC-charge capture its source
+layouts. In the validated continuous AC-charge capture its source
 CHARGE_STATUS remains0 throughout. It is not a usable external-charge indicator
 on this Corsa-e; no unverified active-charging flag is substituted.
 
@@ -68,7 +68,7 @@ The generator reads dbc/opel_corsa_e_info.vehicle-review.json. On an exact
 source name/path/DLC match,161,3F0 and3E1 are renamed Unknown and exported only as
 RawByteN, without oil, fuel, torque or battery units. All source fields are retained
 unchanged in source JSON and audited as source_preserved_unknown_vehicle_layout.
-Every payload remains losslessly covered. Owner-confirmed unrelated fields retain
+Every payload remains losslessly covered. Vehicle-validated unrelated fields retain
 their previous confidence. Nothing here adds CAN TX or changes firmware wake-up.
 
 A normal regeneration retains these decisions. The12 generator tests cover the

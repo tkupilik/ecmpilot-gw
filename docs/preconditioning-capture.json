@@ -154,6 +154,6 @@
   ],
   "cabin_temperature_verified": false,
   "physical_hvac_operation_verified": false,
-  "owner_observation": "Owner confirms application acknowledgement only; initial wake came from our app.",
+  "owner_observation": "Vehicle checks confirm application acknowledgement only; initial wake came from our app.",
   "physical_can_io": false
 }

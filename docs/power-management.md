@@ -32,7 +32,7 @@ Selecting Light sleep therefore does **not** currently mean the chip sleeps.
 The CPU ceiling becomes80MHz, but successful sleep counters should remain zero
 while the TWAI lock is held. The web explicitly displays this distinction.
 The separate manual deep-sleep test below suspends reception and uninstalls TWAI
-through its owner. These three CPU policies do not change CAN lifecycle.
+through its responsible task. These three CPU policies do not change CAN lifecycle.
 
 Requests go HTTP CPU0 -> raw varstore -> existing application process CPU1.
 Application waits1.5seconds after observing a request before applying it. A second
@@ -43,7 +43,7 @@ or request signals cannot trigger or block transitions. Reboot returns to Normal
 ## Diagnostics and measurement
 
 Filter Varstore for power.* or request.power.*. Existing IDs are preserved;
-Power, owner hand-off and wake diagnostics are appended without renumbering existing IDs. GET /api/power reports raw applied policy,
+Power, task hand-off and wake diagnostics are appended without renumbering existing IDs. GET /api/power reports raw applied policy,
 request/completion generations, last error, CAN build/state and sleep counters.
 POST /api/power accepts mode strings normal, dfs, light_sleep or can_deep_sleep.
 The last is the manual CAN-only deep-sleep test. Same-origin checks apply as elsewhere.
@@ -77,19 +77,19 @@ and waits1.5seconds for the response before coordinating these stages:
    connection state and prevents scanning/reconnect. It publishes the result and
    `network.suspend_completed=1`. HTTP/UDP/GVRET/MQTT worker tasks need no heap
    teardown before deep sleep; Wi-Fi is off and deep sleep discards their state.
-3. CPU1 checks raw owner acknowledgements, disables all existing wake sources and
+3. CPU1 checks raw task acknowledgements, disables all existing wake sources and
    enables **EXT0 LOW on GPIO16**, the existing CAN RXD path. It holds TX GPIO15
    HIGH/recessive and enters deep sleep. No timer wake source is configured.
 
 RXD already LOW aborts preparation and restores operation. Activity starting
 later may cause an immediate wake instead. Hand-off errors/timeouts also cancel
 entry and request CAN/network restoration. Each stage has a5second diagnostic
-limit; failed recovery is reported without retrying sleep. An owner that has not
+limit; failed recovery is reported without retrying sleep. A task that has not
 acknowledged resume blocks another deep request. No unsupported PM lock bypass
 or remote CAN frame is used to put ESP to sleep.
 
 Requests/results use raw producer data throughout: Force overlays cannot trigger
-sleep, fake an owner acknowledgement or prevent restoration. Owner completion is
+sleep, fake a task acknowledgement or prevent restoration. Task completion is
 published last, so an old result cannot be consumed as a new hand-off result.
 
 ### Wake and hardware requirements
@@ -109,10 +109,10 @@ than a latched standby wake indication.
 While asleep, **phone, web and HA cannot reach or wake GW**. CAN activity is the
 only configured wake source; physical reset/power cycling can still restart it.
 A quiet bus is needed for a stable current measurement. A stuck-low RXD may abort
-entry or cause an immediate boot. The owner measured approximately6.3mA at12V after selecting deep sleep, compared
+entry or cause an immediate boot. Measurements showed approximately6.3mA at12V after selecting deep sleep, compared
 with22mA at fixed160MHz and20mA with variable frequency, on the board with the
 isolated DC/DC removed. See the [measurement table](../doc/car_lowpower.md#gateway-input-current-measurements).
-The owner confirmed deep sleep / CAN wake on the installed vehicle on 2026-11-04.
+Testing confirmed deep sleep / CAN wake on the installed vehicle on 2026-11-04.
 
 ### Diagnostics and test procedure
 
@@ -137,9 +137,9 @@ that entry was physically measured.
 
 Native tests execute the production policy and varstore with the hardware PM
 boundary substituted: startup, delay, pending requests, failed configuration,
-Force isolation, generation rollover, owner completion ordering, hand-off errors/timeouts,
+Force isolation, generation rollover, task completion ordering, hand-off errors/timeouts,
 refused entry and restoration. The deep-entry hardware boundary is substituted. Browser tests
 exercise the actual embedded controls, pending/error states and CAN sleep warning.
-The ESP target build verifies the real PM/sleep API integration. The owner has now measured board current in Normal, variable-frequency and deep-
+The ESP target build verifies the real PM/sleep API integration. Testing has measured board current in Normal, variable-frequency and deep-
 sleep modes and confirmed CAN wake in the vehicle. Automatic inactivity tests
 are described separately in [low-power policy](low-power.md).

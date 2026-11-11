@@ -98,8 +98,8 @@ Native tests use the real PT hierarchy, varstore, NVS validation and TX mailbox.
 `tests/test_auto_refresh.py` covers intervals, charge transitions, unknown/low
 SOC, completion, failed wake, preemption, receipt retention, persistence/CAS and
 failure, boot checks and 1 KiB responses. Web tests exercise draft/poll/save
-behavior. Owner GW logs show both phone and timer sequences transmitting wake
+behavior. Recorded GW logs show both phone and timer sequences transmitting wake
 and 394, with refreshed data arriving at GW/phone. Standalone refresh does not
-update cloud data in the owner's test; changing the stored charging time does.
+update cloud data in the vehicle test; changing the stored charging time does.
 The timer still performs only refresh, with no schedule edit. See
 [CAN requests](can-requests.md). Host checks send no live refreshes.

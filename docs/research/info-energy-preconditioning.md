@@ -5,7 +5,7 @@
 Analysis date: 2026-11-03. Passive files only; no adapter/socket access, CAN
 transmission, firmware changes or new DBC signal assignments.
 
-**No convincing INFO CAN remaining-energy field was identified.** The owner's
+**No convincing INFO CAN remaining-energy field was identified.** The recorded
 cloud reading changed from approximately 3 kWh to **19.88 kWh** after starting
 preconditioning, while both captures report **57% SOC**. This establishes a
 cloud observation, not its vehicle source or an exact CAN/cloud timestamp.

@@ -61,7 +61,7 @@ establish electrical CAN compatibility or physical vehicle response.
 | GVRET | TCP 23, single client, 64-frame queue; physical RX plus accepted local TX submissions; no remote TX/reconfiguration |
 | Network/HA | Reconnect and saved profiles/settings, HTTP/UDP reachability, MQTT discovery, original observation ages and explicit refresh receipts; passive traffic never requests vehicle control |
 | Reset/log | Live cursor/loss markers, previous-boot retained entries and actual reset reason |
-| Power | Measure whole-board current independently; deep sleep removes Wi-Fi; CAN wake is owner-confirmed on the installed GW; verify the automatic inactivity sequence separately |
+| Power | Measure whole-board current independently; deep sleep removes Wi-Fi; CAN wake is vehicle-validated on the installed GW; verify the automatic inactivity sequence separately |
 | OTA/recovery | Validate images/slot selection; interruption and rollback tests belong on a bench with serial recovery |
 
 Only enable live control intentionally for a vehicle test. Offline decoder checks and
@@ -73,11 +73,11 @@ reporting a failure; compare the expected raw reply, not only driver `ESP_OK`.
 
 - INFO energy, HV voltage, battery temperatures and measured cabin temperature
   remain unidentified; available setpoints are not cabin measurements.
-- Standalone refresh updates GW/phone data but not cloud in the owner's test.
-  A successful stored charging-time change also updates cloud data (owner-confirmed
+- Standalone refresh updates GW/phone data but not cloud in the vehicle test.
+  A successful stored charging-time change also updates cloud data (vehicle-validated
   2026-11-04); preconditioning is likewise associated with updates. Upload-only
   commands and unchanged-time writes remain unvalidated.
 - Vehicle wake-refusal thresholds remain uncharacterized. GW deep-sleep CAN wake
-  is owner-confirmed; automatic entry uses the new [inactivity policy](low-power.md).
+  is vehicle-validated; automatic entry uses the new [inactivity policy](low-power.md).
 - Dated `*-verification.json` files retain results of specific checks. Rerun the
   relevant suite after a change instead of treating those files as a current pass.

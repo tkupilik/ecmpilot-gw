@@ -45,7 +45,7 @@ identifying the offending component by themselves.
 The CAN bus-off path requests TWAI recovery rather than restarting ESP. This
 change does not alter that behavior or promise recovery from an electrical dip.
 
-Owner comparison, 2026-11-01: GW survives BSI wake without restarting, whereas
+Vehicle comparison, 2026-11-01: GW survives BSI wake without restarting, whereas
 the earlier LCD test reported BROWNOUT. This strongly implicates the LCD supply
 path, without identifying an individual faulty component. See the
 [vehicle test record](../doc/car_lowpower.md#supply-stability-during-bsi-wake).

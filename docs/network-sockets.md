@@ -1,6 +1,6 @@
 # Shared network socket budget
 
-The owner observed GVRET state 1 (listening), zero streamed records and
+The recorded failure showed GVRET state 1 (listening), zero streamed records and
 `gvret.last_error=23` after adding web polling for the temporary UDS tests
 (now removed). ESP-IDF 5.3.2's
 lwIP `lwip_accept()` returns `ENFILE` (23) when `alloc_socket()` cannot allocate
@@ -45,7 +45,7 @@ clears the error. The 64-frame CAN FIFO and GVRET protocol are unchanged.
 
 For existing firmware, closing extra GW browser tabs/clients and reconnecting
 SavvyCAN can free enough sockets. One GVRET client is supported; close other
-capture connections before testing. No reset was issued to the owner's GW during
+capture connections before testing. No reset was issued to the installed GW during
 this investigation. The new configuration requires an SDK/lwIP rebuild, not just
 relinking old SDK objects. When Ninja cannot run in this environment, use:
 
@@ -69,5 +69,5 @@ access policy, without adding accounts or authentication.
 The actual C GVRET service passes 18 host tests including simulated accept
 `ENFILE` and subsequent handshake/stream recovery. Fifty-six web tests pass, including
 explicit-click restart, duplicate-click suppression and ambiguous-failure behavior.
-These host tests do not establish live Wi-Fi behavior with the owner’s GW; the
+These host tests do not establish live Wi-Fi behavior with the installed GW; the
 new firmware still requires installation and an on-device reconnect check.

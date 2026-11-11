@@ -19,7 +19,7 @@ The observed `info_standby.csv` lock values transition 3 -> 1. All aperture bits
 in the reviewed captures are closed, so each physical open panel still needs a
 vehicle check. The driving capture trip candidates decode to 21.5/20.7 kWh/100 km,
 164/2232 km and 72/88 km/h. Source decoding and plausible values are not physical
-calibration; these fields have not been promoted to owner-verified DBC signals.
+calibration; these fields have not been promoted to vehicle-validated DBC signals.
 History slot duration/order and a dated trip archive are not known.
 
 ## UDP v0 extension

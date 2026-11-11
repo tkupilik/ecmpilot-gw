@@ -1,6 +1,6 @@
 # AC cable / OBC wake and original cluster traffic
 
-Owner event: AC cable inserted into the Corsa-e. Capture: `info_buzeni_obc.csv`.
+Recorded event: AC cable inserted into the Corsa-e. Capture: `info_buzeni_obc.csv`.
 Bus: INFO, 125 kbit/s. Unit004/original instrument cluster was connected.
 
 ## Observed wake sequence
@@ -27,7 +27,7 @@ PowerManagement changes from Wake-up (3) at 20.074 ms to Normal (1) at 54.750 ms
 a 34.676 ms transition. It remains Normal through the last observed 036 at 34.120 s.
 
 **OBC cause:** the observed full value `BsiWakeupInfo0=0x20` is labelled
-`OBC cause (AC cable insertion)` in the DBC. This is the owner-labelled event
+`OBC cause (AC cable insertion)` in the DBC. This is the event-labelled event
 correlation, not an independently isolated cause-bit mapping. The original
 8-bit field remains intact; `0x30` in the earlier `infocan.csv` remains unlabelled.
 
@@ -55,19 +55,19 @@ none requires inventing a new raw-only identifier.
 | ID | Current DBC name | Count | Median period (ms) | Seen in older files | Attribution |
 | --- | --- | ---: | ---: | --- | --- |
 | `01C` | `ICSV_MotionSensorCommandRight` | 1 | one frame | infocan.csv, info_apka.csv | Existing source retained; not assigned to IC |
-| `1D7` | `IC_LeftLedHeadlampDriverData` | 339 | 100.061 | none | IC / unit004 (owner-approved) |
-| `217` | `IC_OdometerStatus` | 340 | 100.055 | none | IC / unit004 (owner-approved) |
-| `257` | `IC_Odometer` | 3 | 35.312 | none | IC / unit004 (owner-approved) |
-| `2D7` | `IC_ClusterSettingsStatus` | 34 | 1000.725 | none | IC / unit004 (owner-approved) |
-| `2E7` | `IC_DisplayModeRequest` | 2 | 11609.910 | none | IC / unit004 (owner-approved) |
-| `317` | `IC_Config` | 34 | 1000.687 | none | IC / unit004 (owner-approved) |
-| `31C` | `IC_TripComputerStatus` | 170 | 200.044 | none | IC / unit004 (owner-approved) |
+| `1D7` | `IC_LeftLedHeadlampDriverData` | 339 | 100.061 | none | IC / unit004 (reviewed) |
+| `217` | `IC_OdometerStatus` | 340 | 100.055 | none | IC / unit004 (reviewed) |
+| `257` | `IC_Odometer` | 3 | 35.312 | none | IC / unit004 (reviewed) |
+| `2D7` | `IC_ClusterSettingsStatus` | 34 | 1000.725 | none | IC / unit004 (reviewed) |
+| `2E7` | `IC_DisplayModeRequest` | 2 | 11609.910 | none | IC / unit004 (reviewed) |
+| `317` | `IC_Config` | 34 | 1000.687 | none | IC / unit004 (reviewed) |
+| `31C` | `IC_TripComputerStatus` | 170 | 200.044 | none | IC / unit004 (reviewed) |
 | `412` | `BSI_WakeupCause` | 5 | 9.976 | infocan.csv | Existing source retained; not assigned to IC |
 | `4A4` | `ICSV_TelematicsFaultEvent` | 18 | 99.990 | none | Existing source retained; not assigned to IC |
-| `51F` | `IC_LaneDepartureWarningLe_3b5323` | 34 | 1000.719 | none | IC / unit004 (owner-approved) |
+| `51F` | `IC_LaneDepartureWarningLe_3b5323` | 34 | 1000.719 | none | IC / unit004 (reviewed) |
 | `5C1` | `SDCM_BmlVersion` | 1 | one frame | infocan.csv, info_apka.csv | Existing source retained; not assigned to IC |
 | `5D2` | `BSI_HybridControlRequests` | 1 | one frame | infocan.csv, info_apka.csv | Existing source retained; not assigned to IC |
-| `5DF` | `IC_Version` | 1 | one frame | none | IC / unit004 (owner-approved) |
+| `5DF` | `IC_Version` | 1 | one frame | none | IC / unit004 (reviewed) |
 | `5E4` | `ICSV_BtelVersion` | 1 | one frame | infocan.csv, info_apka.csv | Existing source retained; not assigned to IC |
 | `5FB` | `FMUX_LaneLeft1CurveData` | 1 | one frame | infocan.csv, info_apka.csv | Existing source retained; not assigned to IC |
 | `5FC` | `MDS_Version` | 1 | one frame | infocan.csv, info_apka.csv | Existing source retained; not assigned to IC |

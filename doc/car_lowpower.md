@@ -1,6 +1,6 @@
 # Vehicle low power and gateway consumption
 
-Current state: **2026-11-04**, owner's Opel Corsa-e. Vehicle sleep and ESP32 sleep
+Current state: **2026-11-04**, test Opel Corsa-e. Vehicle sleep and ESP32 sleep
 are separate. This page retains current observations, not a chronology of trials.
 CAN frames and transaction limits are defined in [CAN requests](../docs/can-requests.md).
 
@@ -14,8 +14,8 @@ CAN frames and transaction limits are defined in [CAN requests](../docs/can-requ
 | AC charging | BSI can sleep while charging continues; both monitored buses can become silent | Bus silence is not evidence of charge completion |
 | Repeated waking | BSI can ignore subsequent requests | Retry count, cooldown and re-arm conditions are not characterized |
 | Explicit/automatic GW refresh | Fresh data promptly reaches GW and phone | Cloud upload is not reliably triggered |
-| Stored charging-time change | Owner confirms the time is saved and cloud data updates, even without active charging | Verified with the wake/394/35B sequence; unchanged-time writes are untested |
-| Preconditioning active | INFO stays awake; owner sees normal cloud updates | Exact upload trigger/status remains unidentified |
+| Stored charging-time change | Vehicle checks confirm the time is saved and cloud data updates, even without active charging | Verified with the wake/394/35B sequence; unchanged-time writes are untested |
+| Preconditioning active | INFO stays awake; normal cloud updates were observed | Exact upload trigger/status remains unidentified |
 
 These findings concern the tested vehicle and paths. They do not rule out every
 possible HSCAN1 diagnostic/electrical wake mechanism or imply all vehicle networks
@@ -96,7 +96,7 @@ is not a light-sleep measurement.
 
 Manual **Deep sleep · CAN wake** suspends network services and uninstalls TWAI,
 then arms GPIO16/RX LOW wake. It loses Wi-Fi/phone/HA access and reboots on wake.
-**The owner confirmed deep sleep / CAN wake on the installed vehicle on
+**Testing confirmed deep sleep / CAN wake on the installed vehicle on
 2026-11-04.** Automatic entry now uses the age of the last valid BSI report,
 with a configurable 48-hour default and web/phone countdown. See
 [automatic sleep](../docs/low-power.md). See [power modes](../docs/power-management.md) and

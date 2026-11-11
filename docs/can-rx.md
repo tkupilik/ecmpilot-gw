@@ -91,11 +91,11 @@ Matching recorded payloads to those definitions checks software interpretation,
 not sender attribution or all physical meanings. Confirm on the vehicle before
 using observations for future control decisions.
 
-## Owner validation — 2026-10-31
+## Vehicle validation — 2026-10-31
 
 Speed (0B6), selected gear and parking brake (128), consumed BSI_SlowData2 fields
-(0F6: odometer/filtered outside temperature), and MaintenanceStatusEv (3E7) have
-owner confirmation on the vehicle. The shared DBC now records field-level
-OWNER_CONFIRMED status; see ../dbc/README-info.md and its owner-validation JSON.
+(0F6: odometer/filtered outside temperature), and MaintenanceStatusEv (3E7) were
+validated on the test vehicle. The shared DBC now records field-level
+validation status; see the [field-validation metadata](../dbc/README-info.md).
 Other fields retain their existing confidence. Traction SOC is still 3E0 byte0,
 raw percent times10 in the store; 3E7 is service data, not SOC.

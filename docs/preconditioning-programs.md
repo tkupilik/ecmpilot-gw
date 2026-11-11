@@ -13,7 +13,7 @@ frame each form one big-endian 24-bit slot.
 |10..0 | Vehicle-local minutes from midnight; 0..1439 valid, 2047 unconfigured |
 
 The captured slot `58 01 C2` is **07:30, Monday/Wednesday/Thursday, disabled**.
-This matches the owner's MyOpel plan. The correspondence establishes that the
+This matches the recorded MyOpel plan. The correspondence establishes that the
 schedule is broadcast by the vehicle, independently of how MyOpel retrieves it.
 Source layout: pinned PSA-RE `67f7581e7622410efdbb29c7eda3b86982b9b450`,
 LS.INFO-DIV/002,0E0,31B,11B. Actual programmed HVAC operation after a new write

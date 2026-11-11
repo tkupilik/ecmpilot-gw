@@ -17,7 +17,7 @@ Standard data frame `0x5C3`, DLC exactly 8:
 | SOC | `((data[2] & 3) << 8) | data[3]`, unit 0.1% | `battery.soc_pct_x10` / `soc_pct` |
 | Pack voltage | `(data[0] << 3) | (data[1] >> 5)`, unit 0.25 V | `battery.voltage_mv` = raw × 250 mV / UDP `voltage_v` = mV ÷ 1000; exact, no rounding |
 
-The owner confirmed SOC against the car. Pack voltage agrees with independent complete cell sums in the recordings. Layout provenance is the [pinned HS1 DBC](../dbc/README.md); this is not a claim that every imported DBC signal is verified.
+SOC was validated against the vehicle display. Pack voltage agrees with independent complete cell sums in the recordings. Layout provenance is the [pinned HS1 DBC](../dbc/README.md); this is not a claim that every imported DBC signal is verified.
 
 The original MyOpel wake capture starts with zero-filled `0x5C3`; real voltage/SOC appear about 1.292 seconds later. As a provisional availability gate, require a decoded pack voltage between **200 and 500 V inclusive** before publishing either field. No OEM availability bit has been verified. SOC must also be in 0–100%, so raw 1001–1023 invalidate SOC; raw 1023 is the source unavailable marker. Genuine 0%/100% with plausible live voltage are accepted. Bad voltage invalidates both fields; unavailable SOC does not invalidate an otherwise live voltage.
 
@@ -47,7 +47,7 @@ These are intentionally separate from phone observations. A valid varstore sampl
 
 Temperature fields use mC (1000 = 1 C), current uses mA, SOC uses 0.1 %, and airflow retains its explicitly named 0.1 g/s scale. Known all-ones unavailable codes invalidate individual fields (8/11/5/9-bit as applicable), rather than publishing a scaled sentinel. Outside temperature is invalidated when its diagnostic bits are nonzero. Candidate freshness is 5 seconds except odometer at 60 seconds. No candidate invokes control code or changes `climate.state`/`charge.state`.
 
-The READY recording decodes to upstream air 8 C, heater outlet 42.5–44.5 C, evaporator probe 11.7–12.2 C, airflow 35.5 g/s, outside 8 C and odometer 58,992 km. These are references for validation, not new owner confirmations. Check the cluster temperature/odometer and change HVAC settings while recording before promoting candidates. Heating requests, actual heating, compressor operation and remote preconditioning are separate concepts.
+The READY recording decodes to upstream air 8 C, heater outlet 42.5–44.5 C, evaporator probe 11.7–12.2 C, airflow 35.5 g/s, outside 8 C and odometer 58,992 km. These are references for validation, not new vehicle validations. Check the cluster temperature/odometer and change HVAC settings while recording before promoting candidates. Heating requests, actual heating, compressor operation and remote preconditioning are separate concepts.
 
 ## Phone inventory in the HSCAN1 profile
 

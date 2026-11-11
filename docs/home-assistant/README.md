@@ -1,51 +1,51 @@
-# Karta auta pro Home Assistant
+# Home Assistant vehicle card
 
-[`vehicle-card.yaml`](vehicle-card.yaml) je obsah **jedné karty** do editoru dashboardu. Obsahuje SOC, dojezd, okolní teplotu, SOC 12V baterie, předehřev, nabíjení a zámky. Nahoře ukazuje dostupnost dat GW, hlášený stav BSI a stáří SOC. Karta je pouze pro čtení, bez odkazů a bez akcí při kliknutí.
+[`vehicle-card.yaml`](vehicle-card.yaml) contains **one card** for the dashboard editor. It shows SOC, estimated range, ambient temperature, 12 V battery SOC, preconditioning, charging and locks. The header shows gateway availability, the reported BSI state and SOC observation age. The card is read-only, with no links or tap actions.
 
-## Vložení
+## Installation
 
-1. Dashboard → Upravit → Přidat kartu → Ruční / Manual.
-2. Smaž výchozí `type: ''` a vlož **celý obsah** `vehicle-card.yaml`.
-3. Zkontroluj náhled a ulož kartu.
+1. Open the dashboard, then Edit > Add card > Manual.
+2. Remove the default `type: ''` and paste the **entire contents** of `vehicle-card.yaml`.
+3. Check the preview and save the card.
 
-Kartu lze přidat do existující sekce dashboardu. YAML je konfigurace karty, ne celé sekce nebo celého dashboardu. Není potřeba měnit `configuration.yaml`, restartovat HA ani instalovat HACS.
+The card can be added to an existing dashboard section. This YAML configures one card, not a whole section or dashboard. No changes to `configuration.yaml`, HA restart or HACS installation are needed for the card itself.
 
-Používá vestavěnou [Markdown kartu](https://www.home-assistant.io/dashboards/markdown/), šablony Jinja, povolené HTML tabulky a ikony HA. Vzhled vychází z telefonu; SOC se zobrazuje číselně, bez bargrafu. Ventilátor je statická ikona. Karta nevyžaduje card-mod. Barvy pozadí a běžného textu přebírá z motivu HA; běžné hodnoty nemají vynucenou barvu. Řádek BSI a stáří i vypnuté funkce jsou šedé. Zelená zvýrazňuje aktivní nabíjení/předehřev a malý indikátor GW online; odemčení a chyba nabíjení jsou oranžové.
+It uses the built-in [Markdown card](https://www.home-assistant.io/dashboards/markdown/), Jinja templates, supported HTML tables and HA icons. Its layout follows the phone app; SOC is numeric, without a progress bar. The fan is a static icon. The card does not require card-mod. Background and normal text follow the HA theme without forced value colours. The BSI/age line and inactive functions are grey. Green highlights active charging/preconditioning and the small GW online indicator; unlocked status and charging faults are amber.
 
-## Entity
+## Entities
 
-SOC `sensor.ecmpilot_gateway_battery_state_of_charge` je potvrzený uživatelem. Ostatní ID jsou odvozená ze stejného prefixu a aktuálních discovery názvů v `main/ha_telemetry.c`. Pokud byly v HA přejmenované nebo dostaly příponu `_2`, oprav příslušný řádek v bloku `set e = dict(...)` na začátku `content`. Chybějící entity zobrazují `—` nebo „Nedostupné“.
+The SOC entity `sensor.ecmpilot_gateway_battery_state_of_charge` was validated in the test installation. Other IDs are derived from the same prefix and the current discovery names in `main/ha_telemetry.c`. If HA renamed them or added an `_2` suffix, update the corresponding entry in `set e = dict(...)` at the start of `content`. Missing entities show a dash or "Unavailable".
 
-| Údaj | Předpokládané entity_id |
-|---|---|
+| Reading | Expected entity_id |
+| --- | --- |
 | SOC | `sensor.ecmpilot_gateway_battery_state_of_charge` |
-| Dojezd | `sensor.ecmpilot_gateway_estimated_range` |
-| Okolní teplota | `sensor.ecmpilot_gateway_outside_temperature` |
-| SOC 12V | `sensor.ecmpilot_gateway_12v_battery_state_of_charge` |
+| Estimated range | `sensor.ecmpilot_gateway_estimated_range` |
+| Ambient temperature | `sensor.ecmpilot_gateway_outside_temperature` |
+| 12 V SOC | `sensor.ecmpilot_gateway_12v_battery_state_of_charge` |
 | BSI | `sensor.ecmpilot_gateway_bsi_state` |
-| Předehřev | `sensor.ecmpilot_gateway_reported_preconditioning_state` |
-| Nabíjení | `sensor.ecmpilot_gateway_charging_state` |
-| Režim nabíjení | `sensor.ecmpilot_gateway_charging_mode` |
-| Kabel | `binary_sensor.ecmpilot_gateway_charging_cable` |
-| Čas nabíjení | `sensor.ecmpilot_gateway_delayed_charging_start` |
-| Zámky | `sensor.ecmpilot_gateway_vehicle_locking_state` |
-| Diagnostika stáří | `sensor.ecmpilot_gateway_battery_data_age` |
-| Dostupnost GW (místní nastavení) | `binary_sensor.ecmpilot_gateway_charge_limit_enabled` |
+| Preconditioning | `sensor.ecmpilot_gateway_reported_preconditioning_state` |
+| Charging | `sensor.ecmpilot_gateway_charging_state` |
+| Charging mode | `sensor.ecmpilot_gateway_charging_mode` |
+| Cable | `binary_sensor.ecmpilot_gateway_charging_cable` |
+| Charging start time | `sensor.ecmpilot_gateway_delayed_charging_start` |
+| Locks | `sensor.ecmpilot_gateway_vehicle_locking_state` |
+| Observation-age diagnostic | `sensor.ecmpilot_gateway_battery_data_age` |
+| Gateway availability (local setting) | `binary_sensor.ecmpilot_gateway_charge_limit_enabled` |
 
-## Stáří a barvy
+## Observation ages and colours
 
-Každý údaj používá své stáří z mapy **`age_s` na jediném diagnostickém senzoru Battery data age**, ne dobu poslední změny hodnoty v HA. GW posílá snímek jednou za sekundu, pokud přijala zprávu BSI 036 během posledních 2 sekund; při tichu jednou za minutu. Rozhoduje skutečný příjem bez ohledu na obsah power režimu, nikoliv změna hodnoty nebo Force. Atribut `received_at` vytvoří HA při přijetí snímku; karta od něj místně dopočítává uběhlý čas. Čerstvé BSI neomlazuje SOC ani ostatní údaje. Není potřeba synchronizovaný čas GW. Hodnoty starší než 5 minut zůstávají viditelné a zesednou. Úplně nedostupná MQTT entita zobrazí pomlčku; karta nevytváří vlastní trvalou cache pro odpojenou GW.
+Each reading uses its own age from the **`age_s` map on the single Battery data age diagnostic sensor**, rather than the time of the last value change in HA. GW publishes a snapshot every second if it received BSI message 036 within the last two seconds, or once per minute while the bus is silent. Actual reception determines this cadence, regardless of the power-mode value, value changes or Force. HA creates `received_at` when it receives the snapshot; the card adds elapsed time locally. Fresh BSI data does not renew SOC or other readings. No synchronized GW clock is needed. Values older than five minutes remain visible in grey. An unavailable MQTT entity shows a dash; the card does not maintain its own persistent cache for a disconnected gateway.
 
-Nabíjení má zelenou barvu při čerstvém stavu `charging`, modrou pro `delayed`. Čerstvé odpojení kabelu ruší zobrazení odloženého režimu. Předehřev a zámky používají vlastní stáří z diagnostické mapy. Chybějící stáří nebo čas přijetí znamená neověřenou čerstvost a šedé zobrazení. Po obnovení příjmu BSI diagnostika přejde na rychlé odesílání bez čekání na původní minutový termín. Hodnoty samotné se aktualizují podle intervalu GW.
+Charging is green for a fresh `charging` state and blue for `delayed`. A fresh disconnected-cable report suppresses delayed-mode presentation. Preconditioning and locks use their own ages from the diagnostic map. Missing age or receipt time means freshness is unverified and the value is grey. When BSI reception resumes, diagnostics switch to the faster cadence immediately, without waiting for the previous minute deadline. Values themselves update at the GW publishing interval.
 
-## Diagnostika bez historie
+## Diagnostics without history
 
-[`recorder-exclude.yaml`](recorder-exclude.yaml) obsahuje výjimku pro `sensor.ecmpilot_gateway_battery_data_age`. Přidej ji do `configuration.yaml`; pokud už existuje sekce `recorder`, sluč její `exclude.entities` s tímto seznamem a nevytvářej druhou sekci. Ověř skutečné ID diagnostického senzoru, zejména pokud byl přejmenovaný. Poté restartuj HA. Pokud je senzor výslovně uvedený i v `recorder.include.entities`, odstraň jej z tohoto seznamu, protože explicitní include má přednost.
+[`recorder-exclude.yaml`](recorder-exclude.yaml) excludes `sensor.ecmpilot_gateway_battery_data_age`. Merge it into `configuration.yaml`; if a `recorder` section already exists, merge `exclude.entities` instead of creating another section. Check the actual diagnostic entity ID, especially if it was renamed, then restart HA. Remove the sensor from `recorder.include.entities` if explicitly listed there, because an explicit include takes precedence.
 
-Označení `diagnostic` samo historii nevypíná. Výjimka Recorderu ponechá živý stav i atributy dostupné kartě, ale nebude ukládat jejich další změny ani statistiky. Již uložené záznamy tím nesmaže. Ostatní entity zůstávají zaznamenané při změně hodnoty či dostupnosti; neobsahují měnící se atributy stáří.
+The `diagnostic` category alone does not disable history. The Recorder exclusion keeps live state and attributes available to the card but stops recording further changes and statistics. It does not delete existing history. Other entities remain recorded when their value or availability changes; they do not carry continuously changing age attributes.
 
-Po aktualizaci firmware nech GW znovu připojit k MQTT a pak jednou znovu načti integraci MQTT v HA, aby zmizely staré atributy `age_s`/`stale` na běžných entitách. Nahraď také starou kartu tímto YAML; stará verze čte atributy přímo z jednotlivých entit.
+After updating firmware, let GW reconnect to MQTT, then reload the MQTT integration once to remove old `age_s`/`stale` attributes from regular entities. Replace the old card with this YAML too; earlier versions read attributes directly from individual entities.
 
-„GW online“ používá dostupnost místního nastavení GW **Charge limit enabled**, které nepotřebuje žádná data z CAN. Stavy `on` i `off` znamenají dostupnou gateway; zapnutí samotné funkce není podmínkou. Tato entita má MQTT dostupnost a expiraci stejně jako ostatní. Dostupné údaje vozidla slouží jako další potvrzení spojení. GW proto může být online, i když SOC/BSI a ostatní údaje vozidla zatím nejsou k dispozici. Pokud bylo ID nastavení přejmenováno, oprav položku `gateway` v úvodním bloku karty. Nejde o ping ani potvrzení bdělého auta. Stav BSI se zobrazuje přímo z jeho entity a stáří dat ze SOC. Samotné otevření dashboardu nebudí vozidlo.
+"GW online" uses availability of the gateway-local **Charge limit enabled** setting, which requires no CAN data. Both `on` and `off` indicate an available gateway; the feature itself need not be enabled. This entity has MQTT availability and expiry like the others. Available vehicle readings provide additional evidence of connectivity. GW can therefore be online before SOC/BSI or other vehicle readings are available. If the setting entity was renamed, update `gateway` in the card's initial block. This is neither a ping nor confirmation that the car is awake. BSI state comes directly from its entity, while data age comes from SOC. Opening the dashboard does not wake the vehicle.
 
-Karta sama historická data neukládá. Detail a historii jednotlivých entit lze otevřít z jejich běžného seznamu v HA.
+The card does not store historical data. Open individual entity details and history from the normal HA entity list.

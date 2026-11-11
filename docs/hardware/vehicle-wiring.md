@@ -1,6 +1,6 @@
 # Installed gateway: Waveshare and vehicle wiring
 
-Installation reference for the owner's Opel / PSA Corsa-e P2JO, 2019-2021 wiring family. Updated 2026-11-11. This is a connection summary, not a complete factory pinout or a universal installation guide.
+Installation reference for the test Opel / PSA Corsa-e P2JO, 2019-2021 wiring family. Updated 2026-11-11. This is a connection summary, not a complete factory pinout or a universal installation guide.
 
 ## Board
 
@@ -22,7 +22,7 @@ The investigated black and yellow interconnections are beside each other near th
 
 `V` denotes connector ways: **22V means 22 pins**, not a supply voltage. Colour abbreviations used below: `RS` pink, `VI` violet, `BA` white, `VE` green, `VJ` green/yellow, `NR` black, `JN` yellow, `BE` blue.
 
-IC95A identification was cross-checked by the owner against all five consecutive dashboard-side colours: pin 5 pink, 6 beige, 7 violet, 8 grey, 9 green. Another yellow 22-way connector, ICV4B, exists elsewhere; colour alone is not sufficient identification.
+IC95A identification was cross-checked against all five consecutive dashboard-side colours: pin 5 pink, 6 beige, 7 violet, 8 grey, 9 green. Another yellow 22-way connector, ICV4B, exists elsewhere; colour alone is not sufficient identification.
 
 ## INFO connection: black IC91B
 
@@ -41,15 +41,15 @@ The INFO pair reaches the hands-free ECU 8240 (26V BE pins 21/22) and the E934/E
 
 | Reference | Evidence / role |
 | --- | --- |
-| **IC95A / 16**, pink conductor | **Owner-reported permanent +12 V connection in the current installation.** The earlier wiring search did not find a factory pin-16 assignment. Its wire code, fuse and complete feed route remain undocumented. |
-| IC95A / 1 | Owner saw green; the diagram shows `M8602`, green/yellow on the dashboard side, in an alarm-sensor earth circuit via EM20A. This is a circuit reference, not confirmation of an appropriate gateway ground/current capacity. |
+| **IC95A / 16**, pink conductor | **Reported permanent +12 V connection in the current installation.** The earlier wiring search did not find a factory pin-16 assignment. Its wire code, fuse and complete feed route remain undocumented. |
+| IC95A / 1 | A green conductor was observed; the diagram shows `M8602`, green/yellow on the dashboard side, in an alarm-sensor earth circuit via EM20A. This is a circuit reference, not confirmation of an appropriate gateway ground/current capacity. |
 | Gateway GND | Use a separately verified vehicle ground. Do not infer ground from an unoccupied cavity or colour alone. |
 
-The owner's current permanent-supply report supersedes the earlier *suspected 12 V* observation for the installed car, but does not turn it into a factory-confirmed pin assignment for other cars. Check supply voltage in awake/asleep states and protect a new power branch appropriately. Never apply vehicle 12 V to ESP32 3.3 V/GPIO terminals.
+The current permanent-supply installation report supersedes the earlier *suspected 12 V* observation for the installed car, but does not turn it into a factory-confirmed pin assignment for other cars. Check supply voltage in awake/asleep states and protect a new power branch appropriately. Never apply vehicle 12 V to ESP32 3.3 V/GPIO terminals.
 
 ## Installation photos
 
-Owner-provided photos of the installed prototype, taken on 2026-11-07.
+Installation photos of the installed prototype, taken on 2026-11-07.
 
 ### Gateway location
 
@@ -73,12 +73,12 @@ installation rather than a numbered connector face.
 
 ## Source trail
 
-This summary transcribes the relevant facts from the locally reviewed **IC91B.md** and **IC95A.md** connector notes in the Opel PSA e-Corsa eP2JO 2019–2021 wiring collection, plus the owner's installation report. Those source notes are dated 2026-10-31. Original service-manual PDF scans are not reproduced here.
+This summary transcribes the relevant facts from the locally reviewed **IC91B.md** and **IC95A.md** connector notes in the Opel PSA e-Corsa eP2JO 2019–2021 wiring collection, plus the test installation report. Those source notes are dated 2026-10-31. Original service-manual PDF scans are not reproduced here.
 
 - IC91B 14/15: *ENT INFO CAN Interconnection* and *Hands-Free Access and Starting* circuit references.
 - IC91B 19/20: *Multiplexed Passenger Compartment CAN Interconnection* and *Seat Belts/Airbags*.
 - IC95A identification/console circuits: *Independent Telematic Unit*.
 - IC95A pin 1 earth circuit: *Alarm*.
-- IC95A pin 16 supply: owner report; no matching factory diagram reference found.
+- IC95A pin 16 supply: installation report; no matching factory diagram reference found.
 
 Keep these evidence levels when extending the pin table. Relevant firmware notes: [CAN setup](../can.md), [vehicle sleep](../../doc/car_lowpower.md), [manual power tests](../power-management.md).
