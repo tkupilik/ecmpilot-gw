@@ -4,6 +4,7 @@
 #include "vehicle_control.h"
 #include "auto_refresh.h"
 #include "low_power.h"
+#include "charge_schedule.h"
 #include "cJSON.h"
 #include "esp_log.h"
 #include <limits.h>
@@ -285,6 +286,7 @@ static cJSON *info(void)
     cJSON_AddItemToArray(fields, cJSON_CreateString("climate_programs"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("auto_refresh"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("low_power"));
+    cJSON_AddItemToArray(fields, cJSON_CreateString("charge_schedule"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("charge_limit"));
     cJSON *operations = cJSON_AddObjectToObject(j, "operations");
     if (!test && gw_vehicle_control_available()) {
@@ -647,6 +649,14 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
     else if (text_is(op, "state.get") && !args->child) cJSON_AddItemToObject(reply, "state", state());
     else if (text_is(op, "vehicle.details.get") && !args->child) cJSON_AddItemToObject(reply, "details", details());
     else if (text_is(op, "climate.programs.get") && !args->child) cJSON_AddItemToObject(reply, "programs", programs());
+    else if (text_is(op, "charge.schedule.get") && !args->child)
+        cJSON_AddItemToObject(reply,"charge_schedule",gw_charge_schedule_json());
+    else if (text_is(op, "charge.schedule.set")) {
+        const char *reason=NULL;
+        if (!text_is(get(r,"boot"),boot_id)) reject(reply,id,false,"wrong_boot",NULL);
+        else if (gw_charge_schedule_save(args,&reason)!=ESP_OK) reject(reply,id,false,reason,NULL);
+        else cJSON_AddItemToObject(reply,"charge_schedule",gw_charge_schedule_json());
+    }
     else if (text_is(op, "low_power.get") && !args->child)
         cJSON_AddItemToObject(reply, "low_power", gw_low_power_json());
     else if (text_is(op, "low_power.set")) {

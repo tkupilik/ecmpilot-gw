@@ -1,7 +1,9 @@
 # Charge limit
 
-Enable automatic refresh and **Charge limit** in Android **Home → Gateway**, then
-Apply. Charging now shows the target slider; releasing it saves in the gateway.
+Enable and Apply automatic refresh in Android **Home → Gateway**. The separate
+**Charge limit** switch, below automatic deep sleep, saves immediately. The same
+switch is available in **Charging**, directly above Schedules. Its target slider
+stays visible but disabled when the limiter is off; releasing it saves in the gateway.
 Default **80%**, initially disabled. The phone slider offers **30–100%**; the
 underlying GW protocol accepts whole percentages **1–100%**. Turning off automatic refresh
 also disables the limiter. The Home web editor exposes the same settings.

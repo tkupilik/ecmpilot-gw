@@ -4,6 +4,7 @@
 #include "process_data.h"
 #include "vehicle_control.h"
 #include "can_config.h"
+#include "charge_schedule.h"
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "nvs.h"
@@ -75,7 +76,7 @@ bool gw_low_power_eligible(void)
 bool gw_low_power_permitted(void)
 {
     config_t s;
-    return capable() && config(&s) && s.enabled && !gw_vehicle_control_busy() && !raw(GW_VAR_TEST_ENABLED, 0) &&
+    return capable() && config(&s) && s.enabled && !gw_vehicle_control_busy() && !gw_charge_schedule_blocks_sleep() && !raw(GW_VAR_TEST_ENABLED, 0) &&
         !raw(GW_VAR_OTA_ACTIVE, 0);
 }
 

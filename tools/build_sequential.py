@@ -30,7 +30,7 @@ def commands(*targets):
         subprocess.run(['ninja', '-C', str(BUILD), '-t', 'commands', '-s', *targets], stdout=output, check=True, timeout=30)
     return path.read_text(encoding='utf-8').splitlines()
 
-for command in commands('index.html.S'):
+for command in commands('index.html.S', 'qrcodegen.js.S'):
     run(command, 'Embed web UI')
 entries = json.loads((BUILD / 'compile_commands.json').read_text(encoding='utf-8'))
 compiled = []

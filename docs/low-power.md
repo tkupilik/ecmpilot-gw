@@ -1,12 +1,14 @@
 # Automatic deep sleep
 
-Current state: **2026-11-04**. The owner has confirmed that deep sleep and wake
+Current state: **2026-11-11**. The owner has confirmed that deep sleep and wake
 on CAN activity work on the installed GW. Automatic entry uses the same tested
 CAN/network shutdown and RX GPIO16 wake path.
 
 ## Settings and countdown
 
 Web: **Low power** tab. Phone: **Gateway → Low power**.
+In the phone's scrolling Gateway dialog, automatic deep sleep is between
+automatic refresh and Charge limit; it is not a separate tab.
 
 | Setting | Default | Range |
 | --- | --- | --- |
@@ -34,6 +36,12 @@ The two settings remain independent; no switch silently changes the other.
 Wi-Fi, the phone, web and HA are unreachable during deep sleep. Only CAN RX
 activity wakes the ESP; there is no periodic timer wake or phone wake mechanism.
 Initial CAN frames can be missed during reboot. A busy bus may cause immediate wake.
+
+**Charging schedules:** automatic deep sleep is inhibited while the high-tariff
+schedule is enabled with a known connected cable, or while the gateway owes an
+undo of its own pause. This keeps its vehicle clock and next transition running.
+After restart the scheduler waits for a valid BSI date/time. See
+[off-peak charging](off-peak-charging.md) for persistence and clock behavior.
 
 ## Age, validity and overflow
 

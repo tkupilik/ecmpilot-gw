@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "vehicle_control.h"
 #include "auto_refresh.h"
+#include "charge_schedule.h"
 #include "can_config.h"
 #include "can_wake.h"
 #include "process_data.h"
@@ -21,6 +22,7 @@ static struct {
     uint32_t soc_baseline, schedule_baseline, mode_baseline;
     unsigned wake_attempts, refresh_attempts, mode_attempts, precond_attempts;
     int kind, minute, phase, result;
+    bool scheduled, schedule_mode_sent;
     bool active, automatic, limited, wake_ok, refresh_ok, charge_ok, need_refresh, mode_payload_valid;
     uint32_t limit_revision;
     bool precond_ok, precond_pair_submitted, precond_feedback_valid;
@@ -55,7 +57,7 @@ static struct {
     uint32_t revision, seen_soc, retry_tmr, requests;
 } limiter;
 
-#define source_name() (c.limited ? "charge_limit" : c.automatic ? "timer" : "explicit")
+#define source_name() (c.scheduled ? "charge_schedule" : c.limited ? "charge_limit" : c.automatic ? "timer" : "explicit")
 
 // Physical automatic decisions use actual, recent CAN samples. Force remains
 // useful for UI diagnostics but cannot fabricate a reason to stop charging.
@@ -147,7 +149,7 @@ static void phase(int value)
     varstore_write(GW_VAR_CONTROL_PHASE, value);
     // Timer work never impersonates an explicit UDP receipt generation.
     varstore_write(GW_VAR_CONTROL_GENERATION, c.automatic ? 0 : c.request);
-    varstore_write(GW_VAR_CONTROL_SOURCE, c.limited ? 3 : c.automatic ? 2 : c.request ? 1 : 0);
+    varstore_write(GW_VAR_CONTROL_SOURCE, c.scheduled ? 4 : c.limited ? 3 : c.automatic ? 2 : c.request ? 1 : 0);
     varstore_write(GW_VAR_CONTROL_CORRELATION, (int32_t)c.correlation);
     for (unsigned i = 0; i < 4; ++i) varstore_write(GW_VAR_CONTROL_SESSION0 + i, (int32_t)c.session[i]);
 }
@@ -166,12 +168,13 @@ static void diagnostics(void)
 static void finish(int result)
 {
     c.result = result; c.active = false; c.tmr = 0;
-    if (c.limited) {
+    if (c.scheduled) gw_charge_schedule_completed(c.kind == GW_CONTROL_DEFERRED,result,c.schedule_mode_sent);
+    else if (c.limited) {
         limiter.seen_soc = rx_sequence(GW_VAR_SOC_RX_GENERATION);
         limiter.retry_tmr = 60000;
         varstore_write(GW_VAR_CHARGE_LIMIT_LAST_RESULT, result);
     } else if (c.automatic) varstore_write(GW_VAR_AUTO_REFRESH_LAST_RESULT, result);
-    if ((c.kind == GW_CONTROL_REFRESH || c.limited) && automatic.armed) {
+    if ((c.kind == GW_CONTROL_REFRESH || c.limited || c.scheduled) && automatic.armed) {
         // A completed sequence (including failure) starts the next interval.
         // Never generate another event while this refresh is still running.
         automatic.refresh_tmr = refresh_period();
@@ -703,6 +706,24 @@ static PT_THREAD(ChargeLimit(void))
     PT_END(&limiter.pt);
 }
 
+bool gw_vehicle_control_schedule_ready(void)
+{
+    return gw_vehicle_control_available() && !gw_vehicle_control_busy() &&
+        (uint32_t)raw(GW_VAR_CONTROL_RECEIPT_GENERATION,0,0)==c.request;
+}
+bool gw_vehicle_control_schedule(bool pause)
+{
+    if (!gw_vehicle_control_schedule_ready()) return false;
+    uint32_t request=c.request;
+    memset(&c,0,sizeof(c)); c.request=request; c.kind=pause ? GW_CONTROL_DEFERRED : GW_CONTROL_IMMEDIATE;
+    c.minute=-1; c.automatic=c.scheduled=c.active=true;
+    c.now=clock_ms(); c.operation_tmr=GW_CONTROL_OPERATION_TIMEOUT_MS;
+    background_correlation=next(background_correlation); c.correlation=background_correlation;
+    PT_INIT(&c.request_pt);
+    ESP_LOGI("vehicle","Off-peak charging: %s",pause ? "pause" : "resume");
+    return true;
+}
+
 void gw_vehicle_control_init(void)
 {
     memset(&c, 0, sizeof(c));
@@ -745,6 +766,7 @@ void gw_vehicle_control_tick(void)
             base[i] = (uint32_t)a; target[i] = (uint32_t)b;
         }
         if (incoming != (uint32_t)raw(GW_VAR_REQUEST_VEHICLE_GENERATION, 0, 0)) return;
+        if (c.active && c.scheduled) gw_charge_schedule_completed(c.kind == GW_CONTROL_DEFERRED,GW_CONTROL_RESULT_NOT_READY,c.schedule_mode_sent);
         if (c.active && c.automatic) ESP_LOGI("vehicle", "Automatic refresh superseded by explicit request");
         varstore_write(GW_VAR_CONTROL_TX_PENDING, 0);
         memset(&c, 0, sizeof(c));
@@ -765,6 +787,8 @@ void gw_vehicle_control_tick(void)
     }
     c.now = now;
     if (c.active && c.limited && !limit_permitted(false)) finish(GW_CONTROL_RESULT_NOT_READY);
+    if (c.active && c.scheduled && !gw_charge_schedule_permitted(c.kind == GW_CONTROL_DEFERRED)) finish(GW_CONTROL_RESULT_NOT_READY);
+    gw_charge_schedule_tick();
     (void)PT_SCHEDULE(ChargeLimit());
     (void)PT_SCHEDULE(AutoRefresh());
     if (!c.active) return;
@@ -809,7 +833,8 @@ bool gw_vehicle_control_prepare(uint32_t *consumed, uint32_t *id, uint8_t *lengt
     bool command = normal() && (precond || ((identifier == 0x394 && len == 1 && payload == 0x10 && current_phase == GW_CONTROL_REFRESH_TX) ||
         (identifier == 0x35B && len == 2 && payload >= 0x8000 && payload <= 65535 &&
          (payload & 0x7FF) <= 1439 && current_phase == GW_CONTROL_MODE_TX)));
-    if ((c.limited && !limit_permitted(identifier == 0x35B)) ||
+    if ((c.scheduled && !gw_charge_schedule_permitted(c.kind == GW_CONTROL_DEFERRED)) ||
+        (c.limited && !limit_permitted(identifier == 0x35B)) ||
         !gw_vehicle_control_available() || !raw(GW_VAR_CONTROL_TX_GENERATION, 200, 0) ||
         (!command && !(wake && !normal()))) {
         tx_result(gen, ESP_ERR_INVALID_STATE); return false;
@@ -827,5 +852,6 @@ bool gw_vehicle_control_prepare(uint32_t *consumed, uint32_t *id, uint8_t *lengt
 }
 void gw_vehicle_control_submitted(uint32_t generation, esp_err_t error)
 {
+    if (c.scheduled && generation==c.tx.generation && c.tx.id==0x35B && error==ESP_OK) c.schedule_mode_sent=true;
     tx_result(generation, error);
 }

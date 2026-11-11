@@ -35,6 +35,7 @@ class Codec:
         assert self.lib.gw_process_data_init() == 0
         assert self.lib.gw_auto_refresh_init() == 0
         assert self.lib.gw_low_power_init() == 0
+        assert self.lib.gw_charge_schedule_init() == 0
         self.ids = {self.lib.varstore_definition(i).contents.name.decode(): i for i in range(self.lib.varstore_count())}
         self.lib.gw_udp_protocol_init(b'ecmpilot-test', BOOT.encode(), b'0.3.0')
         self.next_id = 1

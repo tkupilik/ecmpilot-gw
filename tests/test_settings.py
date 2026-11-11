@@ -24,7 +24,8 @@ class HostnameSettingsTests(unittest.TestCase):
         self.lib.gw_test_nvs_hostname.argtypes = [c.c_char_p]
         self.lib.gw_settings_save_wifi.argtypes = [c.POINTER(Settings), c.c_char_p, c.c_char_p]
         self.lib.gw_ap_enabled_get.restype = c.c_bool
-        self.lib.gw_settings_save_wifi_options.argtypes = [c.POINTER(Settings), c.c_char_p, c.c_char_p, c.POINTER(c.c_bool)]
+        self.lib.gw_ap_auto_off_get.restype = c.c_bool
+        self.lib.gw_settings_save_wifi_options.argtypes = [c.POINTER(Settings), c.c_char_p, c.c_char_p, c.POINTER(c.c_bool), c.POINTER(c.c_bool)]
         self.lib.gw_ap_password_get.argtypes = [c.c_char_p]
         self.lib.gw_test_nvs_ap_password.argtypes = [c.c_char_p]
         self.lib.gw_test_nvs_reset()
@@ -93,7 +94,7 @@ class HostnameSettingsTests(unittest.TestCase):
 
     def save_ap_enabled(self, settings, enabled):
         value = c.c_bool(enabled)
-        return self.lib.gw_settings_save_wifi_options(c.byref(settings), None, None, c.byref(value))
+        return self.lib.gw_settings_save_wifi_options(c.byref(settings), None, None, c.byref(value), None)
 
     def test_ap_is_disabled_for_fresh_and_legacy_settings_without_changing_blob(self):
         self.assertFalse(self.lib.gw_ap_enabled_get())
@@ -140,6 +141,38 @@ class HostnameSettingsTests(unittest.TestCase):
         b = c.create_string_buffer(64)
         self.assertEqual(0, self.lib.gw_ap_password_get(b))
         return b.value
+
+    def save_ap_auto_off(self, enabled):
+        value = c.c_bool(enabled)
+        return self.lib.gw_settings_save_wifi_options(c.byref(self.settings()), None, None, None, c.byref(value))
+
+    def test_auto_off_defaults_on_for_fresh_and_legacy_settings(self):
+        self.assertTrue(self.lib.gw_ap_auto_off_get())
+        self.assertEqual(0, self.lib.gw_settings_save(c.byref(self.settings(b'Home'))))
+        self.assertEqual(0, self.lib.gw_settings_init())
+        self.assertTrue(self.lib.gw_ap_auto_off_get())
+        self.assertEqual(792, self.lib.gw_test_nvs_blob_size())
+
+    def test_auto_off_persists_both_values_and_omitted_fields_preserve_it(self):
+        for enabled in [False, True, False]:
+            self.assertEqual(0, self.save_ap_auto_off(enabled))
+            self.assertEqual(enabled, self.lib.gw_ap_auto_off_get())
+            self.assertEqual(0, self.lib.gw_settings_save_wifi(c.byref(self.settings()), None, None))
+            self.assertEqual(0, self.lib.gw_settings_init())
+            self.assertEqual(enabled, self.lib.gw_ap_auto_off_get())
+
+    def test_auto_off_failed_commit_preserves_ram_and_persisted_value(self):
+        self.lib.gw_test_nvs_fail_commit(1)
+        self.assertNotEqual(0, self.save_ap_auto_off(False))
+        self.assertTrue(self.lib.gw_ap_auto_off_get())
+        self.lib.gw_test_nvs_fail_commit(0)
+        self.assertEqual(0, self.lib.gw_settings_init())
+        self.assertTrue(self.lib.gw_ap_auto_off_get())
+
+    def test_corrupt_auto_off_setting_is_rejected(self):
+        self.lib.gw_test_nvs_ap_auto_off(2)
+        self.assertEqual(0x103, self.lib.gw_settings_init())
+        self.assertTrue(self.lib.gw_ap_auto_off_get())
 
     def test_ap_password_legacy_reload_and_omission_preservation(self):
         self.lib.gw_test_nvs_ap_password(b'ABCDEFGH23456789')

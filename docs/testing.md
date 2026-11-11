@@ -57,6 +57,7 @@ establish electrical CAN compatibility or physical vehicle response.
 | Vehicle actions | Explicit wake/refresh/charge/preconditioning follow bounded request/readback rules; timeout or new unrelated traffic cannot count as success |
 | Automation | Default off, 60 min standby/5 min charging/50% auxiliary SOC; manual refresh reloads timer at completion; low SOC inhibits further automatic work |
 | Charge limit | Requires refresh, fresh raw SOC/charging, delayed-mode readback; acceptance is not a measurement of physical charge cessation |
+| Charging schedules | Default off; verify the displayed vehicle date/time, cable-gated pause, own-pause resume, restart recovery and no repeated requests at overlapping boundaries; phone demo checks do not validate physical power flow |
 | GVRET | TCP 23, single client, 64-frame queue; physical RX plus accepted local TX submissions; no remote TX/reconfiguration |
 | Network/HA | Reconnect and saved profiles/settings, HTTP/UDP reachability, MQTT discovery, original observation ages and explicit refresh receipts; passive traffic never requests vehicle control |
 | Reset/log | Live cursor/loss markers, previous-boot retained entries and actual reset reason |

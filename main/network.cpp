@@ -2,6 +2,7 @@
 #include "gateway.h"
 #include "gvret.h"
 #include "ha_bridge.h"
+#include "discovery.h"
 #include "process_data.h"
 #include <cstdlib>
 #include <cstring>
@@ -41,6 +42,7 @@ class Network final : public Rntm::Process {
     bool connected = false;
     bool setup_ap = false;
     bool setup_ap_allowed = false;
+    bool setup_ap_auto_off = true;
     int64_t scan_at = 0;
     int64_t connect_at = 0;
     int64_t offline_since = 0;
@@ -73,6 +75,7 @@ class Network final : public Rntm::Process {
         gw_hostname_get(hostname);
         ESP_RETURN_ON_ERROR(esp_netif_set_hostname(station, hostname), "network", "station hostname");
         ESP_RETURN_ON_ERROR(esp_netif_set_hostname(access_point, hostname), "network", "AP hostname");
+        ESP_RETURN_ON_ERROR(gw_discovery_update_hostname(), "network", "mDNS hostname");
         portENTER_CRITICAL(&status_lock);
         strlcpy(status.hostname, hostname, sizeof(status.hostname));
         portEXIT_CRITICAL(&status_lock);
@@ -127,6 +130,7 @@ class Network final : public Rntm::Process {
         printf("Setup AP password: %s\n", password);
         gw_settings_get(&settings);
         setup_ap_allowed = gw_ap_enabled_get();
+        setup_ap_auto_off = gw_ap_auto_off_get();
         setup_ap = setup_ap_allowed && settings.count == 0;
         ESP_RETURN_ON_ERROR(esp_wifi_set_mode(setup_ap ? WIFI_MODE_APSTA : WIFI_MODE_STA), "network", "startup mode");
         ESP_RETURN_ON_ERROR(esp_wifi_start(), "network", "start");
@@ -137,6 +141,9 @@ class Network final : public Rntm::Process {
         offline_since = esp_timer_get_time();
         ESP_RETURN_ON_ERROR(gw_web_start(), "network", "web start");
         ESP_RETURN_ON_ERROR(gw_udp_start(), "network", "UDP start");
+        esp_err_t discovery_error = gw_discovery_start();
+        if (discovery_error != ESP_OK)
+            ESP_LOGW("network", "mDNS unavailable; direct IP still works: %s", esp_err_to_name(discovery_error));
         esp_err_t gvret_error = gw_gvret_start();
         if (gvret_error != ESP_OK) ESP_LOGW("network", "GVRET unavailable: %s", esp_err_to_name(gvret_error));
         esp_err_t ha_error = gw_ha_start();
@@ -230,6 +237,7 @@ class Network final : public Rntm::Process {
     void Reload()
     {
         setup_ap_allowed = gw_ap_enabled_get();
+        setup_ap_auto_off = gw_ap_auto_off_get();
         if (!setup_ap_allowed) DisableSetupAp();
         if (scanning) esp_wifi_scan_stop();
         esp_wifi_clear_ap_list();
@@ -338,7 +346,7 @@ class Network final : public Rntm::Process {
         }
         if (signal == SIG_USER + 1) {
             const int64_t now = esp_timer_get_time();
-            if (!setup_ap_allowed) DisableSetupAp();
+            if (!setup_ap_allowed || (connected && setup_ap_auto_off)) DisableSetupAp();
             else if (!connected && now - offline_since >= 30000000) EnableSetupAp();
             if (connecting && now - connect_at >= 20000000) esp_wifi_disconnect();
             if (now >= scan_at) Scan();

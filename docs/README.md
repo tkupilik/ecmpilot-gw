@@ -1,6 +1,6 @@
 # Gateway documentation
 
-Current state: **2026-11-04**. Start with the
+Current state: **2026-11-11**. Start with the
 [project README](../README.md) for hardware, build and first connection.
 
 ## Vehicle and CAN
@@ -21,9 +21,11 @@ Current state: **2026-11-04**. Start with the
 | Guide | Use it for |
 | --- | --- |
 | [Automatic refresh](auto-refresh.md) / [charge limit](charge-limit.md) | Persistent GW automation and auxiliary-battery guard |
+| [Off-peak charging](off-peak-charging.md) | High-tariff pause periods, vehicle clock and automatic resume |
 | [Preconditioning](preconditioning.md) / [weekly programs](preconditioning-programs.md) | HVAC state and program encoding |
 | [Vehicle details](vehicle-details.md) | Doors, locks, trips and consumption |
 | [Phone UDP](udp.md) / [correlation](udp-correlation.md) | Protocol and duplicate suppression |
+| [Local discovery](discovery.md) | mDNS on station Wi-Fi and setup AP; phone fallback and isolation limits |
 | [Home Assistant](ha.md) / [HA commands](home-assistant/commands.md) | MQTT observations, explicit refresh requests and results |
 | [SavvyCAN](gvret.md) | TCP 23, raw RX/local TX export, queue diagnostics |
 | [Reset diagnostics](reset-diagnostics.md) / [network sockets](network-sockets.md) | Retained logs, reset causes and connection budget |

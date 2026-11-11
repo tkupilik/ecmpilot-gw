@@ -9,6 +9,7 @@
 #include "power.h"
 #include "auto_refresh.h"
 #include "low_power.h"
+#include "charge_schedule.h"
 #include "ha_settings.h"
 #include "ha_bridge.h"
 #include <limits.h>
@@ -28,11 +29,12 @@
 #include "freertos/task.h"
 
 extern const char index_html_start[] asm("_binary_index_html_start");
+extern const char qrcodegen_js_start[] asm("_binary_qrcodegen_js_start");
 static httpd_handle_t server;
 enum { WEB_MAX_CLIENTS = 4 };
 // HTTP internal sockets + clients, GVRET listener/client, UDP, MQTT,
-// one DNS socket and one transient/rejected connection.
-_Static_assert(CONFIG_LWIP_MAX_SOCKETS >= 3 + WEB_MAX_CLIENTS + 2 + 1 + 1 + 1 + 1,
+// one DNS socket, two mDNS interfaces and one transient/rejected connection.
+_Static_assert(CONFIG_LWIP_MAX_SOCKETS >= 3 + WEB_MAX_CLIENTS + 2 + 1 + 1 + 1 + 2 + 1,
                "Insufficient shared socket budget for web/GVRET/UDP/MQTT/DNS");
 
 static esp_err_t fail(httpd_req_t *r, const char *status, const char *text)
@@ -74,6 +76,14 @@ static esp_err_t index_get(httpd_req_t *r)
     httpd_resp_set_hdr(r, "Cache-Control", "no-store");
     httpd_resp_set_hdr(r, "X-Content-Type-Options", "nosniff");
     return httpd_resp_sendstr(r, index_html_start);
+}
+
+static esp_err_t qrcodegen_get(httpd_req_t *r)
+{
+    httpd_resp_set_type(r, "application/javascript; charset=utf-8");
+    httpd_resp_set_hdr(r, "Cache-Control", "no-store");
+    httpd_resp_set_hdr(r, "X-Content-Type-Options", "nosniff");
+    return httpd_resp_sendstr(r, qrcodegen_js_start);
 }
 
 static esp_err_t restart_post(httpd_req_t *r)
@@ -170,6 +180,32 @@ static esp_err_t low_power_post(httpd_req_t *r)
     if (error != ESP_OK) return fail(r, error == ESP_ERR_INVALID_ARG ? "400 Bad Request" :
         reason && !strcmp(reason, "settings_conflict") ? "409 Conflict" : "500 Internal Server Error", reason);
     return low_power_get(r);
+}
+
+static esp_err_t charge_schedule_get(httpd_req_t *r)
+{
+    return json_response(r, gw_charge_schedule_json());
+}
+
+static esp_err_t charge_schedule_post(httpd_req_t *r)
+{
+    if (!same_origin(r)) return fail(r, "403 Forbidden", "Origin rejected");
+    if (r->content_len <= 0 || r->content_len > 1024)
+        return fail(r, "400 Bad Request", "Invalid charge schedule settings size");
+    char body[1025]; size_t received = 0;
+    while (received < (size_t)r->content_len) {
+        int n = httpd_req_recv(r, body + received, r->content_len - received);
+        if (n <= 0) return fail(r, "408 Request Timeout", "Settings request interrupted");
+        received += n;
+    }
+    body[received] = 0;
+    cJSON *json = cJSON_ParseWithLengthOpts(body, received + 1, NULL, true);
+    const char *reason = NULL;
+    esp_err_t error = gw_charge_schedule_save(json, &reason);
+    cJSON_Delete(json);
+    if (error != ESP_OK) return fail(r, error == ESP_ERR_INVALID_ARG ? "400 Bad Request" :
+        reason && !strcmp(reason, "settings_conflict") ? "409 Conflict" : "500 Internal Server Error", reason);
+    return charge_schedule_get(r);
 }
 
 static esp_err_t ha_get(httpd_req_t *r)
@@ -427,6 +463,7 @@ static esp_err_t wifi_get(httpd_req_t *r)
     cJSON_AddStringToObject(j, "ap_ssid", status.ap_ssid);
     cJSON_AddStringToObject(j, "ap_password", ap_password);
     cJSON_AddBoolToObject(j, "ap_enabled", gw_ap_enabled_get());
+    cJSON_AddBoolToObject(j, "ap_auto_off", gw_ap_auto_off_get());
     cJSON *networks = cJSON_AddArrayToObject(j, "networks");
     if (!networks) { cJSON_Delete(j); return fail(r, "500 Internal Server Error", "Out of memory"); }
     for (unsigned i = 0; i < settings.count; ++i) {
@@ -463,6 +500,12 @@ static esp_err_t wifi_post(httpd_req_t *r)
         return fail(r, "400 Bad Request", "ap_enabled must be true or false");
     }
     bool enable_ap = cJSON_IsTrue(ap_enabled);
+    cJSON *ap_auto_off = cJSON_GetObjectItemCaseSensitive(json, "ap_auto_off");
+    if (ap_auto_off && !cJSON_IsBool(ap_auto_off)) {
+        cJSON_Delete(json);
+        return fail(r, "400 Bad Request", "ap_auto_off must be true or false");
+    }
+    bool auto_off = cJSON_IsTrue(ap_auto_off);
     if (ap_password && (!cJSON_IsString(ap_password) || !gw_ap_password_valid(ap_password->valuestring))) {
         cJSON_Delete(json);
         return fail(r, "400 Bad Request", "AP password must be 8-63 printable ASCII characters");
@@ -496,7 +539,8 @@ static esp_err_t wifi_post(httpd_req_t *r)
         (gw_ap_password_get(previous_ap_password) != ESP_OK || strcmp(previous_ap_password, ap_password->valuestring));
     esp_err_t err = gw_settings_save_wifi_options(&next, hostname ? hostname->valuestring : NULL,
                                          ap_password ? ap_password->valuestring : NULL,
-                                         ap_enabled ? &enable_ap : NULL);
+                                         ap_enabled ? &enable_ap : NULL,
+                                         ap_auto_off ? &auto_off : NULL);
     cJSON_Delete(json);
     if (err != ESP_OK) return fail(r, err == ESP_ERR_INVALID_ARG ? "400 Bad Request" : "500 Internal Server Error", esp_err_to_name(err));
     httpd_resp_set_type(r, "application/json");
@@ -577,17 +621,20 @@ esp_err_t gw_web_start(void)
     // GVRET listener+client, UDP, MQTT, DNS and transient/rejected connections.
     config.max_open_sockets = WEB_MAX_CLIENTS;
     config.lru_purge_enable = true;
-    config.max_uri_handlers = 19;
+    config.max_uri_handlers = 22;
     esp_err_t err = httpd_start(&server, &config);
     if (err != ESP_OK) return err;
     const httpd_uri_t routes[] = {
         {.uri="/", .method=HTTP_GET, .handler=index_get},
+        {.uri="/qrcodegen.js", .method=HTTP_GET, .handler=qrcodegen_get},
         {.uri="/api/status", .method=HTTP_GET, .handler=status_get},
         {.uri="/api/restart", .method=HTTP_POST, .handler=restart_post},
         {.uri="/api/power", .method=HTTP_GET, .handler=power_get},
         {.uri="/api/power", .method=HTTP_POST, .handler=power_post},
         {.uri="/api/auto-refresh", .method=HTTP_GET, .handler=auto_refresh_get},
         {.uri="/api/auto-refresh", .method=HTTP_POST, .handler=auto_refresh_post},
+        {.uri="/api/charge-schedule", .method=HTTP_GET, .handler=charge_schedule_get},
+        {.uri="/api/charge-schedule", .method=HTTP_POST, .handler=charge_schedule_post},
         {.uri="/api/low-power", .method=HTTP_GET, .handler=low_power_get},
         {.uri="/api/low-power", .method=HTTP_POST, .handler=low_power_post},
         {.uri="/api/ha", .method=HTTP_GET, .handler=ha_get},

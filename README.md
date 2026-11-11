@@ -12,6 +12,7 @@ The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.wav
 - **Explicit vehicle actions:** bounded wake/refresh, immediate/delayed charging, preconditioning Start/Stop and native weekly program editing. Opening the app and passive reads do not wake the vehicle.
 - **Automatic refresh:** persistent standby/charging periods and a minimum 12 V SOC. Off by default; initial settings are **60 min / 5 min / 50%**.
 - **Charge limit:** optional SOC target; requests delayed charging after an updated SOC reaches the limit. Requires automatic refresh, defaults off with an 80% target, and may resume at the vehicle's stored charging start time.
+- **Off-peak charging:** optional weekly high-tariff pause periods, using the vehicle's own clock without timezone/DST conversion. GW pauses a connected car at entry and undoes its own pause at exit. See [the schedule guide](docs/off-peak-charging.md).
 - **Android UDP:** direct local communication on **42840**, with correlated requests, duplicate suppression and command-result tracking.
 - **Home Assistant:** optional MQTT Discovery with 47 observation/diagnostic entities and a Refresh vehicle button. Explicit HA refresh requests share the phone's controller and result tracking; broker settings are in the web UI. MQTT is disabled by default. See [HA commands](docs/home-assistant/commands.md).
 - **SavvyCAN:** GVRET over **TCP 23**, one client, vehicle RX plus local TX submissions, using a static 64-frame diagnostic queue. SavvyCAN-to-vehicle TX is disabled.
@@ -38,6 +39,13 @@ See **[vehicle wiring and installation notes](docs/hardware/vehicle-wiring.md)**
 The alternative **HSCAN1 / 500 kbit/s** profile is listen-only and exposes HV SOC/pack voltage from `0x5C3`. It is not the default installed INFO profile and cannot execute the INFO wake/control sequences. OBD **6/14** is a different connection from the INFO pair above.
 
 Board references: [manufacturer schematic](https://files.waveshare.com/wiki/ESP32-S3-RS485-CAN/ESP32-S3-RS485-CAN-Schematic.pdf), [component power budget](powe_consumption.md).
+
+The installed prototype below has the Waveshare gateway in the white enclosure
+under the black IC91B and yellow IC95A connectors, behind the driver's lower
+dashboard trim. See [installation photos](docs/hardware/vehicle-wiring.md#installation-photos)
+for the wiring close-up.
+
+![Waveshare gateway in a white enclosure below the IC91B and IC95A connectors](docs/hardware/photos/waveshare-installed-overview.jpg)
 
 ## Architecture
 
@@ -92,7 +100,9 @@ wifi list
 status
 ```
 
-Open the IP address printed by the gateway. The web **Wi-Fi setup** tab edits saved station profiles, hostname and the optional setup AP's enable flag/password. Settings persist in NVS. The usual router-DNS address is `ecmpilot-gw.lan`; availability of that name depends on the local router. Use the assigned IP when necessary.
+Open the IP address printed by the gateway. The web **Wi-Fi setup** tab edits saved station profiles, hostname and the optional setup AP's enable flag/password. Settings persist in NVS. The phone discovers the gateway automatically through mDNS on home Wi-Fi or the gateway AP. With the default hostname, mDNS-capable browsers can use `ecmpilot-gw.local`. The router-DNS address `ecmpilot-gw.lan` still depends on the router. Direct AP IP is `192.168.4.1`. See [local discovery](docs/discovery.md).
+
+The **Turn off setup AP when connected to Wi-Fi** option defaults on to save power. A successful connection to a known network disables the AP and disconnects its clients. If Wi-Fi is lost, the AP returns after 30 seconds when fallback is enabled. Uncheck the option to retain an active AP alongside the Wi-Fi connection.
 
 | Service | Address / configuration |
 | --- | --- |
@@ -133,6 +143,8 @@ charging and preconditioning frames, readbacks, timeouts and unresolved cloud be
 | [Vehicle control](docs/vehicle-control.md) | Wake, refresh, charge sequencing and timeouts |
 | [Preconditioning](docs/preconditioning.md) / [weekly programs](docs/preconditioning-programs.md) | Immediate and scheduled requests/readback |
 | [Automatic refresh](docs/auto-refresh.md) / [Charge limit](docs/charge-limit.md) | Persistent gateway automation |
+| [Off-peak charging](docs/off-peak-charging.md) | Weekly high-tariff pause periods, vehicle clock and persistent resume tracking |
+| [Local discovery](docs/discovery.md) | mDNS discovery on station Wi-Fi and setup AP |
 | [Android UDP](docs/udp.md) / [correlation](docs/udp-correlation.md) | Local protocol and loss/retry handling |
 | [Home Assistant](docs/ha.md) | Broker setup, discovery, values and freshness |
 | [SavvyCAN](docs/gvret.md) | GVRET setup and local TX observation limits |

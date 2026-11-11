@@ -126,7 +126,7 @@ refresh completion, including failure, reloads the selected refresh interval.
 The timer only generates refresh events; it cannot independently send CAN.
 
 Filter Varstore for `control.`, `can.wake_tx`, `auto_refresh.` and `charge_limit.`.
-`control.source` is 1 explicit phone/HA, 2 timer, 3 charge limit. Logs carry correlation,
+`control.source` is 1 explicit phone/HA, 2 timer, 3 charge limit, 4 off-peak schedule. Logs carry correlation,
 generation, phase, TX intent and final result. `control.timer_ms` is the shared
 step countdown and `control.remaining_ms` the whole-operation remainder.
 Results distinguish wake, hand-off, reply and operation timeouts, transport

@@ -9,6 +9,15 @@ static SemaphoreHandle_t lock;
 static gw_settings_t current = {.version = 1};
 static char current_hostname[GW_HOSTNAME_SIZE] = GW_DEFAULT_HOSTNAME;
 static bool current_ap_enabled;
+static bool current_ap_auto_off = true;
+
+bool gw_ap_auto_off_get(void)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    bool enabled = current_ap_auto_off;
+    xSemaphoreGive(lock);
+    return enabled;
+}
 
 bool gw_ap_enabled_get(void)
 {
@@ -88,6 +97,7 @@ esp_err_t gw_settings_init(void)
     if (!lock) return ESP_ERR_NO_MEM;
     current = (gw_settings_t){.version = 1};
     current_ap_enabled = false;
+    current_ap_auto_off = true;
     memset(current_hostname, 0, sizeof(current_hostname));
     memcpy(current_hostname, GW_DEFAULT_HOSTNAME, sizeof(GW_DEFAULT_HOSTNAME));
     nvs_handle_t h;
@@ -117,6 +127,13 @@ esp_err_t gw_settings_init(void)
         else if (err == ESP_OK && enabled > 1) err = ESP_ERR_INVALID_STATE;
         if (err == ESP_OK) current_ap_enabled = enabled != 0;
     }
+    if (err == ESP_OK) {
+        uint8_t enabled = 1;
+        err = nvs_get_u8(h, "ap_auto_off", &enabled);
+        if (err == ESP_ERR_NVS_NOT_FOUND) err = ESP_OK;
+        else if (err == ESP_OK && enabled > 1) err = ESP_ERR_INVALID_STATE;
+        if (err == ESP_OK) current_ap_auto_off = enabled != 0;
+    }
     nvs_close(h);
     return err;
 }
@@ -144,10 +161,11 @@ esp_err_t gw_settings_save_network(const gw_settings_t *settings, const char *ho
 }
 esp_err_t gw_settings_save_wifi(const gw_settings_t *settings, const char *hostname, const char *ap_password)
 {
-    return gw_settings_save_wifi_options(settings, hostname, ap_password, NULL);
+    return gw_settings_save_wifi_options(settings, hostname, ap_password, NULL, NULL);
 }
 esp_err_t gw_settings_save_wifi_options(const gw_settings_t *settings, const char *hostname,
-                                        const char *ap_password, const bool *ap_enabled)
+                                        const char *ap_password, const bool *ap_enabled,
+                                        const bool *ap_auto_off)
 {
     if (!valid(settings) || (hostname && !gw_hostname_valid(hostname)) ||
         (ap_password && !gw_ap_password_valid(ap_password))) return ESP_ERR_INVALID_ARG;
@@ -161,6 +179,7 @@ esp_err_t gw_settings_save_wifi_options(const gw_settings_t *settings, const cha
         if (err == ESP_OK && hostname) err = nvs_set_str(h, "hostname", normalized);
         if (err == ESP_OK && ap_password) err = nvs_set_str(h, "ap_password", ap_password);
         if (err == ESP_OK && ap_enabled) err = nvs_set_u8(h, "ap_enabled", *ap_enabled ? 1 : 0);
+        if (err == ESP_OK && ap_auto_off) err = nvs_set_u8(h, "ap_auto_off", *ap_auto_off ? 1 : 0);
         if (err == ESP_OK) err = nvs_commit(h);
         nvs_close(h);
     }
@@ -168,6 +187,7 @@ esp_err_t gw_settings_save_wifi_options(const gw_settings_t *settings, const cha
         current = *settings;
         if (hostname) memcpy(current_hostname, normalized, sizeof(current_hostname));
         if (ap_enabled) current_ap_enabled = *ap_enabled;
+        if (ap_auto_off) current_ap_auto_off = *ap_auto_off;
     }
     xSemaphoreGive(lock);
     return err;

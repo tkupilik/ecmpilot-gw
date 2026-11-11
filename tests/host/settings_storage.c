@@ -4,7 +4,7 @@
 #include "gateway.h"
 #include "nvs.h"
 #include <string.h>
-typedef struct { unsigned char blob[4096]; size_t size; unsigned char low_power[32]; size_t low_power_size; unsigned char auto_refresh[64]; size_t auto_size; unsigned char ha[512]; size_t ha_size; char hostname[64]; char ap_password[64]; int exists; int has_ap_enabled; uint8_t ap_enabled; } storage_t;
+typedef struct { unsigned char blob[4096]; size_t size; unsigned char low_power[32]; size_t low_power_size; unsigned char auto_refresh[64]; size_t auto_size; unsigned char charge_plan[256]; size_t plan_size; unsigned char charge_pause[32]; size_t pause_size; unsigned char ha[512]; size_t ha_size; char hostname[64]; char ap_password[64]; int exists; int has_ap_enabled; uint8_t ap_enabled; int has_ap_auto_off; uint8_t ap_auto_off; } storage_t;
 static storage_t saved, pending;
 static int fail_commit;
 void *xSemaphoreCreateMutex(void) { return &saved; }
@@ -20,6 +20,7 @@ size_t gw_test_nvs_blob_size(void) { return saved.size; }
 void gw_test_nvs_ap_password(const char *password) { saved.exists = 1; strcpy(saved.ap_password, password); }
 void gw_test_nvs_hostname(const char *hostname) { saved.exists = 1; strcpy(saved.hostname, hostname); }
 void gw_test_nvs_ap_enabled(int value) { saved.exists = 1; saved.has_ap_enabled = 1; saved.ap_enabled = value; }
+void gw_test_nvs_ap_auto_off(int value) { saved.exists = 1; saved.has_ap_auto_off = 1; saved.ap_auto_off = value; }
 esp_err_t nvs_open(const char *name, nvs_open_mode_t mode, nvs_handle_t *handle)
 {
     if (strcmp(name, "gateway")) return ESP_FAIL;
@@ -30,6 +31,12 @@ void nvs_close(nvs_handle_t h) { (void)h; pending = saved; }
 esp_err_t nvs_get_blob(nvs_handle_t h, const char *key, void *value, size_t *size)
 {
     (void)h;
+    if (!strcmp(key,"charge_plan") || !strcmp(key,"charge_pause")) {
+        int plan=!strcmp(key,"charge_plan"); size_t n=plan ? saved.plan_size : saved.pause_size;
+        if (!n) return ESP_ERR_NVS_NOT_FOUND;
+        if (*size<n) return ESP_ERR_NVS_INVALID_LENGTH;
+        memcpy(value,plan ? saved.charge_plan : saved.charge_pause,n); *size=n; return ESP_OK;
+    }
     if (!strcmp(key, "low_power")) {
         if (!saved.low_power_size) return ESP_ERR_NVS_NOT_FOUND;
         if (*size < saved.low_power_size) return ESP_ERR_NVS_INVALID_LENGTH;
@@ -52,6 +59,13 @@ esp_err_t nvs_get_blob(nvs_handle_t h, const char *key, void *value, size_t *siz
 esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *value, size_t size)
 {
     (void)h;
+    if (!strcmp(key,"charge_plan") || !strcmp(key,"charge_pause")) {
+        int plan=!strcmp(key,"charge_plan");
+        if (size>(plan ? sizeof(pending.charge_plan) : sizeof(pending.charge_pause))) return ESP_FAIL;
+        memcpy(plan ? pending.charge_plan : pending.charge_pause,value,size);
+        if (plan) pending.plan_size=size; else pending.pause_size=size;
+        return ESP_OK;
+    }
     if (!strcmp(key, "low_power")) {
         if (size > sizeof(pending.low_power)) return ESP_FAIL;
         memcpy(pending.low_power, value, size); pending.low_power_size = size; return ESP_OK;
@@ -86,6 +100,10 @@ esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value)
 esp_err_t nvs_get_u8(nvs_handle_t h, const char *key, uint8_t *value)
 {
     (void)h;
+    if (!strcmp(key, "ap_auto_off")) {
+        if (!saved.has_ap_auto_off) return ESP_ERR_NVS_NOT_FOUND;
+        *value = saved.ap_auto_off; return ESP_OK;
+    }
     if (strcmp(key, "ap_enabled") || !saved.has_ap_enabled) return ESP_ERR_NVS_NOT_FOUND;
     *value = saved.ap_enabled;
     return ESP_OK;
@@ -93,6 +111,9 @@ esp_err_t nvs_get_u8(nvs_handle_t h, const char *key, uint8_t *value)
 esp_err_t nvs_set_u8(nvs_handle_t h, const char *key, uint8_t value)
 {
     (void)h;
+    if (!strcmp(key, "ap_auto_off")) {
+        pending.has_ap_auto_off = 1; pending.ap_auto_off = value; return ESP_OK;
+    }
     if (strcmp(key, "ap_enabled")) return ESP_FAIL;
     pending.has_ap_enabled = 1;
     pending.ap_enabled = value;

@@ -19,6 +19,8 @@ button{cursor:pointer;background:#284454;color:inherit}button.primary{background
 .tabs button[aria-selected=true]{background:#284454;border-color:#526878;color:#e3ecf3}
 button:focus-visible,input:focus-visible,[role=tabpanel]:focus-visible{outline:2px solid #79cfc1;outline-offset:3px}
 #panel-home,#panel-wifi,#panel-ota,#panel-ha{max-width:780px}
+#ap-qr{width:256px;max-width:100%;background:#fff;border-radius:10px;overflow:hidden;margin:12px 0}
+#ap-qr svg{display:block;width:100%;height:auto}
 #panel-ha input[type=text],#panel-ha input[type=password]{width:min(100%,420px);box-sizing:border-box}
 input[type=number]{width:130px}input[type=search]{min-width:230px}
 .toolbar,.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.toolbar{margin:20px 0}
@@ -49,6 +51,7 @@ th{background:#233543}code{white-space:nowrap}.muted{color:#aebfce;font-size:.88
 </nav>
 <main>
 <div id="panel-home" role="tabpanel" aria-labelledby="tab-home" tabindex="0">
+
 <section><h2>Gateway status</h2><pre id="status">Loading…</pre><div class="actions"><button id="refresh">Refresh</button><button id="restart-gateway" type="button">Restart gateway</button></div><p id="restart-message" role="status" aria-live="polite"></p></section>
 <section><h2>Automatic vehicle refresh</h2>
 <p><label><input id="auto-refresh-enabled" type="checkbox"> Enable automatic refresh</label></p>
@@ -69,6 +72,15 @@ th{background:#233543}code{white-space:nowrap}.muted{color:#aebfce;font-size:.88
 </section>
 
 
+<section><h2>Off-peak charging</h2>
+<p id="charge-plan-clock" class="muted">Vehicle time · —</p>
+<p><label><input id="charge-plan-enabled" type="checkbox" disabled> Pause during high-tariff periods</label></p>
+<p class="muted">Choose when charging should pause, using the clock shown in the car. At the end of a pause made by this gateway, charging is allowed again. The car's stored delayed-start time stays unchanged.</p>
+<div id="charge-plan-editor" hidden><h3>High-tariff periods</h3><div id="charge-plan-slots"></div><button id="charge-plan-add" type="button">Add period</button></div>
+<p id="charge-plan-status" role="status"></p>
+<div class="actions"><button id="charge-plan-save" type="button" disabled>Save</button><button id="charge-plan-reload" type="button">Reload settings</button></div>
+<p id="charge-plan-message" role="status" aria-live="polite"></p>
+</section>
 </div>
 <div id="panel-low-power" role="tabpanel" aria-labelledby="tab-low-power" tabindex="0" hidden>
 <section><h2>Automatic deep sleep</h2>
@@ -93,10 +105,16 @@ th{background:#233543}code{white-space:nowrap}.muted{color:#aebfce;font-size:.88
 <p class="muted">1–32 letters, digits or hyphens; start and end with a letter or digit. Saved in the gateway and applied when reconnecting. Your router provides the DNS suffix and record (for example <code>ecmpilot-gw.lan</code>); local DNS availability depends on its configuration.</p>
 <h3>Setup access point</h3>
 <p><label><input id="ap-enabled" type="checkbox"> Enable setup AP fallback</label></p>
+<p><label><input id="ap-auto-off" type="checkbox" checked> Turn off setup AP when connected to Wi-Fi</label></p>
+<p class="muted">Saves power after joining a known network. Phones using the setup AP will disconnect. If Wi-Fi is lost, the AP returns after 30 seconds when fallback is enabled.</p>
 <p class="muted">Disabled by default. When enabled, the setup AP starts if there are no saved networks or the gateway stays offline for 30 seconds. When disabled, no setup AP is started; configure Wi-Fi over the serial console if needed.</p>
 <p class="muted">SSID: <code id="ap-ssid"></code></p>
 <p><label for="ap-password">AP password</label><br><input id="ap-password" type="password" minlength="8" maxlength="63" autocomplete="new-password" autocapitalize="none" spellcheck="false"> <label><input id="ap-password-show" type="checkbox"> Show password</label></p>
 <p class="muted">8–63 printable ASCII characters. Leave blank to keep the current password. Changing it restarts the gateway; reconnect the setup AP with the new password.</p>
+<h3>Connect your phone</h3>
+<p class="muted">Scan the QR code with your phone's camera to join the setup Wi-Fi.</p>
+<div id="ap-qr" role="img" aria-label="QR code to join the gateway setup Wi-Fi" hidden></div>
+<p id="ap-qr-status" class="muted" role="status">Loading saved AP settings.</p>
 <h3>Known Wi-Fi networks</h3>
 <p class="muted">Up to eight networks, highest priority first. The gateway connects to an available network and retries after a connection loss. Hidden networks are not supported yet.</p>
 <div id="profiles"></div>
@@ -157,6 +175,40 @@ th{background:#233543}code{white-space:nowrap}.muted{color:#aebfce;font-size:.88
 </main>
 <p id="message" role="status" aria-live="polite"></p>
 <p class="muted">Experimental development firmware. Not approved for use on public roads. Experimental INFO refresh/charge commands require explicit app requests.</p>
+<script src="/qrcodegen.js"></script>
+<script>
+/* Wi-Fi AP QR */
+'use strict';
+let apQrSaved=null;
+function wifiQrPayload(ssid,password){
+  const escape=value=>value.replace(/[\\;,:\"]/g,'\\$&');
+  return `WIFI:T:WPA;S:${escape(ssid)};P:${escape(password)};;`;
+}
+function wifiQrSvg(payload){
+  const qr=qrcodegen.QrCode.encodeText(payload,qrcodegen.QrCode.Ecc.MEDIUM),border=4,size=qr.size+border*2;
+  const path=[];
+  for(let y=0;y<qr.size;y++)for(let x=0;x<qr.size;x++)if(qr.getModule(x,y))path.push(`M${x+border},${y+border}h1v1h-1z`);
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="#fff"/><path d="${path.join(' ')}" fill="#000"/></svg>`;
+}
+function setApQrSettings(data){
+  apQrSaved={ssid:data.ap_ssid||'',password:data.ap_password||'',enabled:data.ap_enabled===true};
+  renderApQr();
+}
+function renderApQr(){
+  const image=document.getElementById('ap-qr'),status=document.getElementById('ap-qr-status');
+  if(!image||!status)return;
+  image.hidden=true;image.innerHTML='';
+  if(!apQrSaved||!apQrSaved.ssid||!/^[\x20-\x7e]{8,63}$/.test(apQrSaved.password)){
+    status.textContent='Saved AP settings are not available.';return;
+  }
+  const edited=document.getElementById('ap-password').value;
+  if(edited&&edited!==apQrSaved.password){status.textContent='Save the new password to update the QR code.';return;}
+  try{
+    image.innerHTML=wifiQrSvg(wifiQrPayload(apQrSaved.ssid,apQrSaved.password));image.hidden=false;
+    status.textContent=apQrSaved.enabled?'Uses the saved AP name and password. The setup network is available when AP fallback is active.':'Enable AP fallback and save to make this network available.';
+  }catch(_){status.textContent='QR code could not be generated. Use the AP name and password above.';}
+}
+</script>
 <script>
 'use strict';
 const byId=id=>document.getElementById(id);
@@ -201,6 +253,7 @@ byId('refresh').onclick=()=>refresh().catch(e=>message(e.message));
 onTabChange(tab=>{if(tab==='home')refresh().catch(e=>message(e.message));});
 byId('add').onclick=()=>addProfile();
 byId('ap-password-show').onchange=()=>{byId('ap-password').type=byId('ap-password-show').checked?'text':'password';};
+byId('ap-password').oninput=renderApQr;
 byId('save').onclick=async()=>{
   const button=byId('save');button.disabled=true;
   try{
@@ -216,8 +269,11 @@ byId('save').onclick=async()=>{
       else if(ssid!==row.dataset.savedSsid||row.dataset.savedPassword!=='true')throw new Error('Enter a password or select Open network.');
       return p;
     });
-    const payload={hostname,networks,ap_enabled:byId('ap-enabled').checked};if(apPassword&&apPassword!==byId('ap-password').dataset.savedPassword)payload.ap_password=apPassword;
+    const payload={hostname,networks,ap_enabled:byId('ap-enabled').checked,ap_auto_off:byId('ap-auto-off').checked};if(apPassword&&apPassword!==byId('ap-password').dataset.savedPassword)payload.ap_password=apPassword;
     const result=await api('/api/wifi',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const savedApPassword=apPassword||byId('ap-password').dataset.savedPassword;
+    byId('ap-password').dataset.savedPassword=savedApPassword;
+    setApQrSettings({ap_ssid:byId('ap-ssid').textContent,ap_password:savedApPassword,ap_enabled:payload.ap_enabled});
     if(result.restarting){message('Saved. Gateway restarting; reconnect the setup AP with the new password.');return;}
     message('Saved. Reconnecting with hostname '+hostname+'; the IP address may change and your router may need time to update DNS.');
     await loadProfiles();
@@ -232,7 +288,7 @@ byId('upload').onclick=()=>{
   xhr.onerror=xhr.ontimeout=()=>{message('Connection lost. Check gateway status before retrying the update.');byId('upload').disabled=false;byId('save').disabled=false;};
   message('Uploading firmware…');xhr.send(file);
 };
-async function loadProfiles(){const data=await api('/api/wifi');byId('hostname').value=data.hostname||'ecmpilot-gw';byId('ap-ssid').textContent=data.ap_ssid||'';byId('ap-enabled').checked=data.ap_enabled===true;byId('ap-password').value=data.ap_password||'';byId('ap-password').dataset.savedPassword=data.ap_password||'';byId('profiles').replaceChildren();data.networks.forEach(addProfile);}
+async function loadProfiles(){const data=await api('/api/wifi');byId('hostname').value=data.hostname||'ecmpilot-gw';byId('ap-ssid').textContent=data.ap_ssid||'';byId('ap-enabled').checked=data.ap_enabled===true;byId('ap-auto-off').checked=data.ap_auto_off!==false;byId('ap-password').value=data.ap_password||'';byId('ap-password').dataset.savedPassword=data.ap_password||'';setApQrSettings(data);byId('profiles').replaceChildren();data.networks.forEach(addProfile);}
 Promise.all([refresh(),loadProfiles()]).catch(e=>message(e.message));
 </script>
 <script>
@@ -591,5 +647,73 @@ el('save').onclick=async()=>{
 };
 onTabChange(tab=>{if(tab==='low-power')read();});
 setInterval(()=>{if(!document.getElementById('panel-low-power').hidden)read();},2000);
+})();
+</script>
+
+<script>
+/* Off-peak charging settings */
+(()=>{
+'use strict';
+const el=name=>document.getElementById('charge-plan-'+name);
+if(!el('enabled'))return;
+let revision=null,dirty=false,saving=false,slots=[];
+const days=['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+const time=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/;
+function changed(){dirty=true;controls();}
+function controls(){
+  el('editor').hidden=!el('enabled').checked;
+  el('save').disabled=saving||revision===null||!dirty;
+  el('reload').disabled=saving;el('enabled').disabled=saving||revision===null;
+  el('add').disabled=saving||slots.length>=8;
+  el('slots').querySelectorAll('input').forEach(input=>input.disabled=saving);
+  el('slots').querySelectorAll('button').forEach(button=>button.disabled=saving);
+}
+function render(){
+  el('slots').replaceChildren();
+  slots.forEach((slot,index)=>{
+    const box=document.createElement('section'),row=document.createElement('div');row.className='actions';
+    const enabled=document.createElement('input');enabled.type='checkbox';enabled.checked=slot.enabled;
+    const label=document.createElement('label');label.append(enabled,document.createTextNode(' Period '+(index+1)));row.append(label);
+    enabled.onchange=()=>{slot.enabled=enabled.checked;changed();};
+    for(const key of ['from','to']){
+      const input=document.createElement('input');input.type='time';input.value=slot[key];input.setAttribute('aria-label',key==='from'?'From':'To');
+      input.oninput=()=>{slot[key]=input.value;changed();};row.append(input);
+    }
+    const remove=document.createElement('button');remove.type='button';remove.textContent='Remove';remove.onclick=()=>{slots.splice(index,1);render();changed();};row.append(remove);box.append(row);
+    const weekdays=document.createElement('div');weekdays.className='actions';
+    days.forEach((name,day)=>{
+      const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=(slot.days&(1<<(6-day)))!==0;
+      input.onchange=()=>{slot.days=input.checked?slot.days|(1<<(6-day)):slot.days&~(1<<(6-day));changed();};label.append(input,document.createTextNode(name));weekdays.append(label);
+    });box.append(weekdays);el('slots').append(box);
+  });controls();
+}
+function apply(data,replace=false){
+  const clock=data.clock?.local;el('clock').textContent='Vehicle time · '+(clock?clock.replace('T',' '):'—');
+  const descriptions={disabled:'Off-peak charging is off.',waiting_clock:'Waiting for the vehicle clock.',idle:'Waiting for the next high-tariff period.',blocked:data.active?'Charging paused'+(data.next_local?' until '+data.next_local.slice(11):''):'Pause not confirmed.',skipped:'No pause was requested for this period.',pausing:'Pausing charging…',resuming:'Allowing charging…',retry:'Vehicle request unconfirmed.',busy:'Waiting for the current vehicle request.',unavailable:'Off-peak charging unavailable.',storage_error:'Could not save the pause state.'};
+  el('status').textContent=descriptions[data.state]||'Status unavailable.';
+  if(replace||!dirty&&!saving){revision=data.rev;el('enabled').checked=data.enabled===true;slots=data.blocked_intervals.map(slot=>({...slot}));render();}
+}
+async function load(replace=false){
+  if(saving)return;
+  try{const response=await fetch('/api/charge-schedule');if(!response.ok)throw new Error(await response.text());apply(await response.json(),replace);}
+  catch(error){el('message').textContent=error.message;}finally{controls();}
+}
+el('enabled').onchange=()=>{if(el('enabled').checked&&!slots.length)slots.push({enabled:true,days:127,from:'07:00',to:'09:00'});render();changed();};
+el('add').onclick=()=>{if(slots.length>=8)return;slots.push({enabled:true,days:127,from:'07:00',to:'09:00'});render();changed();};
+el('reload').onclick=()=>{dirty=false;el('message').textContent='';return load(true);};
+el('save').onclick=async()=>{
+  if(saving||revision===null)return;
+  const enabled=el('enabled').checked;
+  if(slots.some(slot=>!time.test(slot.from)||!time.test(slot.to)||slot.from===slot.to||!slot.days)||(enabled&&!slots.some(slot=>slot.enabled))){el('message').textContent='Choose different From and To times and at least one day for each period.';return;}
+  saving=true;controls();el('message').textContent='';
+  try{
+    const response=await fetch('/api/charge-schedule',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rev:revision,enabled,blocked_intervals:slots})});
+    if(!response.ok)throw new Error(response.status===409?'Settings changed elsewhere. Reload before saving.':await response.text());
+    dirty=false;apply(await response.json(),true);el('message').textContent='Saved on gateway.';
+  }catch(error){el('message').textContent=error.message;}finally{saving=false;controls();}
+};
+onTabChange(tab=>{if(tab==='home')load();});
+setInterval(()=>{if(document.getElementById('panel-home').hidden===false)load();},2000);
+if(document.getElementById('panel-home').hidden===false)load();
 })();
 </script>

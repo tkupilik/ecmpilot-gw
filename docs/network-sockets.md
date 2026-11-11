@@ -28,8 +28,13 @@ that the configured global limit accommodates the following conservative budget:
 | MQTT connection | 1 |
 | DNS lookup reserve | 1 |
 | Temporary accepted/rejected connection reserve | 1 |
-| Additional headroom | 3 |
+| mDNS interface reserve (STA + AP) | 2 |
+| Additional headroom | 1 |
 | Total capacity | 16 |
+
+The current mDNS component uses its default raw-lwIP backend, without extra BSD
+socket descriptors. The two reserved interface slots keep the budget conservative
+if the component is configured to use its optional socket backend later.
 
 Sockets are shared across tasks and both TCP and UDP. The table is a capacity
 budget, not a live count or a claim that all slots allocate full TCP buffers at

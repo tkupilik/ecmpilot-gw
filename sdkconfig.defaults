@@ -18,6 +18,11 @@ CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 # Reserve sockets for HTTP, GVRET listener/client, phone UDP, MQTT and DNS.
 CONFIG_LWIP_MAX_SOCKETS=16
 
+# One mDNS UDP service on the STA and setup-AP interfaces.
+CONFIG_MDNS_MAX_INTERFACES=2
+CONFIG_MDNS_MAX_SERVICES=1
+CONFIG_MDNS_TASK_AFFINITY_CPU0=y
+
 # Web task diagnostics: microsecond counters with no 32-bit (~71 min) wrap.
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y

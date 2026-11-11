@@ -55,10 +55,13 @@ esp_err_t gw_settings_save(const gw_settings_t *settings);
 // hostname == NULL preserves it; Wi-Fi blob v1 stays compatible with older OTA images.
 esp_err_t gw_settings_save_network(const gw_settings_t *settings, const char *hostname);
 esp_err_t gw_settings_save_wifi(const gw_settings_t *settings, const char *hostname, const char *ap_password);
-// Omitted optional fields preserve their saved value; AP defaults disabled.
+// Omitted optional fields preserve their saved value; AP defaults disabled,
+// automatic AP shutdown after a STA connection defaults enabled.
 esp_err_t gw_settings_save_wifi_options(const gw_settings_t *settings, const char *hostname,
-                                        const char *ap_password, const bool *ap_enabled);
+                                        const char *ap_password, const bool *ap_enabled,
+                                        const bool *ap_auto_off);
 bool gw_ap_enabled_get(void);
+bool gw_ap_auto_off_get(void);
 bool gw_ap_password_valid(const char *password);
 esp_err_t gw_ap_password_get(char password[GW_AP_PASSWORD_SIZE]);
 bool gw_hostname_valid(const char *hostname);

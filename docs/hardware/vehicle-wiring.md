@@ -1,6 +1,6 @@
 # Installed gateway: Waveshare and vehicle wiring
 
-Installation reference for the owner's Opel / PSA Corsa-e P2JO, 2019–2021 wiring family. Updated 2026-11-04. This is a connection summary, not a complete factory pinout or a universal installation guide.
+Installation reference for the owner's Opel / PSA Corsa-e P2JO, 2019-2021 wiring family. Updated 2026-11-11. This is a connection summary, not a complete factory pinout or a universal installation guide.
 
 ## Board
 
@@ -46,6 +46,30 @@ The INFO pair reaches the hands-free ECU 8240 (26V BE pins 21/22) and the E934/E
 | Gateway GND | Use a separately verified vehicle ground. Do not infer ground from an unoccupied cavity or colour alone. |
 
 The owner's current permanent-supply report supersedes the earlier *suspected 12 V* observation for the installed car, but does not turn it into a factory-confirmed pin assignment for other cars. Check supply voltage in awake/asleep states and protect a new power branch appropriately. Never apply vehicle 12 V to ESP32 3.3 V/GPIO terminals.
+
+## Installation photos
+
+Owner-provided photos of the installed prototype, taken on 2026-11-07.
+
+### Gateway location
+
+With the driver's lower dashboard trim removed, the black IC91B connector is
+on the left and the adjacent yellow IC95A connector is on the right. The
+Waveshare gateway is housed in the white enclosure below them, with its wiring
+routed up to the vehicle harness.
+
+![Installed gateway in its white enclosure below the black and yellow interconnections](photos/waveshare-installed-overview.jpg)
+
+### Harness connection close-up
+
+The close-up shows the black IC91B and adjacent yellow IC95A connectors pulled
+forward, with the added branch wiring and blue insulated joints visible in
+the harness above the black connector. The INFO connection uses IC91B pins
+14/15; permanent +12 V comes from IC95A pin 16 as described in the tables above.
+Use the cavity references for pin identification; the photo shows the physical
+installation rather than a numbered connector face.
+
+![Close-up of the IC91B and IC95A connectors and the added harness branch wiring](photos/info-can-harness-connection.jpg)
 
 ## Source trail
 

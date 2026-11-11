@@ -3,6 +3,7 @@
 // See docs/can-rx.md and licenses/NOTICE-CAN.txt. Field-level owner validation is recorded in docs/lcd-backport.md.
 #include "process_data.h"
 #include "esp_timer.h"
+#include "vehicle_clock.h"
 #include "can_info_decode.h"
 #define NBI(a) (sizeof(a)/sizeof((a)[0]))
 #include <limits.h>
@@ -216,6 +217,7 @@ static void On236(const uint8_t * data)
 
 static void On276(const uint8_t * data)
 {
+  gw_vehicle_clock_receive(2000+(data[0]&127),data[1]&15,data[2]&63,data[3]&31,data[4]&63);
   unsigned state = data[1] >> 5;
   Reading(GW_VAR_BSI_LOCKING_STATE, state, state >= 1 && state <= 6);
 }
