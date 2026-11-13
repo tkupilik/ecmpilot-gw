@@ -5,6 +5,7 @@
 #include "auto_refresh.h"
 #include "low_power.h"
 #include "charge_schedule.h"
+#include "elm327.h"
 #include "cJSON.h"
 #include "esp_log.h"
 #include <limits.h>
@@ -288,6 +289,8 @@ static cJSON *info(void)
     cJSON_AddItemToArray(fields, cJSON_CreateString("low_power"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("charge_schedule"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("charge_limit"));
+    cJSON_AddItemToArray(fields, cJSON_CreateString("elm327"));
+    cJSON_AddItemToArray(fields, cJSON_CreateString("obd"));
     cJSON *operations = cJSON_AddObjectToObject(j, "operations");
     if (!test && gw_vehicle_control_available()) {
         cJSON *programs = cJSON_AddObjectToObject(operations, "climate.programs.set");
@@ -373,6 +376,53 @@ static cJSON *details(void)
     if (!any) { cJSON_DeleteItemFromObjectCaseSensitive(trips, "history_age_ms"); cJSON_AddNullToObject(trips, "history_age_ms"); }
     return j;
 }
+// Six measurements per datagram, including individual observation ages.
+// Reading these pages is passive: it never connects BLE or wakes the vehicle.
+static cJSON *obd(unsigned page)
+{
+    static const struct { const char *key; size_t id; double scale; } fields[] = {
+        {"energy_remaining_kwh",GW_VAR_OBD_ENERGY_REMAINING_WH,1000},
+        {"energy_total_kwh",GW_VAR_OBD_ENERGY_TOTAL_WH,1000},
+        {"soc_pct",GW_VAR_OBD_SOC_PCT_X10,10},
+        {"voltage_v",GW_VAR_OBD_VOLTAGE_MV,1000},
+        {"current_a",GW_VAR_OBD_CURRENT_MA,1000},
+        {"charge_remaining_min",GW_VAR_OBD_CHARGE_REMAINING_MIN,1},
+        {"battery_min_c",GW_VAR_OBD_BATTERY_MIN_MC,1000},
+        {"battery_average_c",GW_VAR_OBD_BATTERY_AVERAGE_MC,1000},
+        {"cell_min_v",GW_VAR_OBD_CELL_MIN_MV,1000},
+        {"cell_max_v",GW_VAR_OBD_CELL_MAX_MV,1000},
+        {"cell_spread_mv",GW_VAR_OBD_CELL_SPREAD_MV,1},
+        {"insulation_kohm",GW_VAR_OBD_INSULATION_KOHM,1},
+        {"soh_capacity_pct",GW_VAR_OBD_SOH_CAPACITY_PCT,1},
+        {"soh_resistance_pct",GW_VAR_OBD_SOH_RESISTANCE_PCT,1},
+        {"dcdc_c",GW_VAR_OBD_DCDC_MC,1000},
+        {"inverter_c",GW_VAR_OBD_INVERTER_MC,1000},
+        {"stator_c",GW_VAR_OBD_STATOR_MC,1000},
+        {"compressor_current_a",GW_VAR_OBD_COMPRESSOR_CURRENT_MA,1000},
+        {"hvac_upstream_c",GW_VAR_OBD_HVAC_UPSTREAM_MC,1000},
+        {"heater_outlet_c",GW_VAR_OBD_HEATER_OUTLET_MC,1000},
+        {"heater_setpoint_c",GW_VAR_OBD_HEATER_SETPOINT_MC,1000},
+        {"evaporator_setpoint_c",GW_VAR_OBD_EVAPORATOR_SETPOINT_MC,1000},
+        {"evaporator_c",GW_VAR_OBD_EVAPORATOR_MC,1000},
+        {"airflow_gps",GW_VAR_OBD_AIRFLOW_GPS_X10,10},
+        {"coolant_c",GW_VAR_OBD_COOLANT_MC,1000},
+        {"short_loop_c",GW_VAR_OBD_SHORT_LOOP_MC,1000},
+        {"chiller_request",GW_VAR_OBD_CHILLER_REQUEST,1},
+    };
+    cJSON *j = cJSON_CreateObject(), *values = cJSON_AddObjectToObject(j,"readings");
+    cJSON_AddNumberToObject(j,"page",page);
+    cJSON_AddNumberToObject(j,"pages",5);
+    for (unsigned i=page*6; i<(page+1)*6 && i<sizeof(fields)/sizeof(fields[0]); ++i) {
+        varstore_snapshot_t s=sample(fields[i].id);
+        bool valid=s.state!=VARSTORE_INVALID;
+        cJSON *r=cJSON_AddObjectToObject(values,fields[i].key);
+        if (valid) cJSON_AddNumberToObject(r,"value",s.value/fields[i].scale);
+        else cJSON_AddNullToObject(r,"value");
+        put_age(r,valid,s.age_ms);
+    }
+    return j;
+}
+
 static cJSON *programs(void)
 {
     static const size_t ids[] = {GW_VAR_BSI_PRECOND_PROGRAMS12_HI24, GW_VAR_BSI_PRECOND_PROGRAMS12_LO24,
@@ -648,6 +698,28 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
     else if (text_is(op, "info.get") && !args->child) cJSON_AddItemToObject(reply, "info", info());
     else if (text_is(op, "state.get") && !args->child) cJSON_AddItemToObject(reply, "state", state());
     else if (text_is(op, "vehicle.details.get") && !args->child) cJSON_AddItemToObject(reply, "details", details());
+    else if (text_is(op, "obd.get")) {
+        static const char *const allowed[]={"page"};
+        if (!keys(args,allowed,1) || !number(get(args,"page"),0,4)) reject(reply,id,false,"invalid_argument",NULL);
+        else cJSON_AddItemToObject(reply,"obd",obd((unsigned)get(args,"page")->valueint));
+    }
+    else if (text_is(op,"elm327.get") && !args->child)
+        cJSON_AddItemToObject(reply,"elm327",gw_elm_phone_json());
+    else if (text_is(op,"elm327.scan")) {
+        static const char *const allowed[]={"generation"};
+        if (!text_is(get(r,"boot"),boot_id)) reject(reply,id,false,"wrong_boot",NULL);
+        else if (!keys(args,allowed,1) || !number(get(args,"generation"),0,INT32_MAX)) reject(reply,id,false,"invalid_argument",NULL);
+        else if (gw_elm_scan((uint32_t)get(args,"generation")->valuedouble)!=ESP_OK) reject(reply,id,false,"elm_busy",NULL);
+        else cJSON_AddItemToObject(reply,"elm327",gw_elm_phone_json());
+    }
+    else if (text_is(op,"elm327.set")) {
+        static const char *const allowed[]={"rev","address","address_type"};
+        const char *reason=NULL;
+        if (!text_is(get(r,"boot"),boot_id)) reject(reply,id,false,"wrong_boot",NULL);
+        else if (!keys(args,allowed,3)) reject(reply,id,false,"invalid_argument",NULL);
+        else if (gw_elm_save(args,&reason)!=ESP_OK) reject(reply,id,false,reason,NULL);
+        else cJSON_AddItemToObject(reply,"elm327",gw_elm_phone_json());
+    }
     else if (text_is(op, "climate.programs.get") && !args->child) cJSON_AddItemToObject(reply, "programs", programs());
     else if (text_is(op, "charge.schedule.get") && !args->child)
         cJSON_AddItemToObject(reply,"charge_schedule",gw_charge_schedule_json());
@@ -696,7 +768,7 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
     // Keep core state within one datagram. Optional electrical/battery readings
     // can be omitted when large ages/numbers exhaust the v0 envelope budget.
     static const char *const optional[] = {"current_a", "voltage_v", "battery_max_c", "battery_min_c",
-        "evaporator_c", "climate_left_setpoint_c", "climate_right_setpoint_c"};
+        "evaporator_c", "climate_left_setpoint_c", "climate_right_setpoint_c", "cabin_c"};
     bool fits = cJSON_PrintPreallocated(reply, output, GW_UDP_MAX_BYTES + 1, false);
     for (size_t i = 0; !fits && i < sizeof(optional) / sizeof(optional[0]); ++i) {
         cJSON *s = cJSON_GetObjectItemCaseSensitive(reply, "state");

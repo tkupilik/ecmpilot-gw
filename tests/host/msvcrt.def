@@ -1,6 +1,7 @@
 LIBRARY msvcrt.dll
 EXPORTS
     malloc
+    calloc
     free
     realloc
     sprintf
@@ -11,6 +12,7 @@ EXPORTS
     strtod
     strcmp
     strncmp
+    strstr
     strlen
     strnlen
     strspn

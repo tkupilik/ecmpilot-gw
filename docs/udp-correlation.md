@@ -49,7 +49,7 @@ recorded intent and return `id_conflict`.
 The cache retains accepted work and terminal results/refusals for 10 minutes
 after completion. Remembering Busy and other state-dependent refusals prevents
 an already-refused queued duplicate becoming executable after conditions change.
-Capacity is 256 records. If a refusal cannot be retained because the cache is
+Capacity is 64 records. If a refusal cannot be retained because the cache is
 full, admission remains blocked until its deadline passes, even if an earlier
 record expires in the meantime. Passive queries remain available.
 

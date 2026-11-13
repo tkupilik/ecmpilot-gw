@@ -9,6 +9,7 @@
 #include "power.h"
 #include "low_power.h"
 #include "charge_schedule.h"
+#include "elm327.h"
 #include "log_buffer.h"
 #include <atomic>
 #include "esp_log.h"
@@ -91,13 +92,17 @@ extern "C" void app_main(void)
     ESP_ERROR_CHECK(gw_ha_settings_init());
     ESP_ERROR_CHECK(gw_low_power_init());
     ESP_ERROR_CHECK(gw_charge_schedule_init());
+    ESP_ERROR_CHECK(gw_elm_init());
     ESP_ERROR_CHECK(gw_power_start());
     ESP_ERROR_CHECK(gw_gvret_init());
     ESP_ERROR_CHECK(gw_can_rx_start());
+    ESP_ERROR_CHECK(gw_elm_start());
     ESP_ERROR_CHECK(application.Start("application", 4, application_stack,
                                     sizeof(application_stack), GW_APP_CORE));
     ESP_ERROR_CHECK(gw_network_start());
-    ESP_ERROR_CHECK(gw_console_start());
+    // USB REPL is not needed in the installed gateway. Keep its implementation
+    // available, but do not allocate console_repl or its command/line buffers.
+    // ESP_ERROR_CHECK(gw_console_start());
     const int64_t deadline = esp_timer_get_time() + 5000000;
     while (gw_heartbeat_count() < 2 && esp_timer_get_time() < deadline)
         vTaskDelay(pdMS_TO_TICKS(100));

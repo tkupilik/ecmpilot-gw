@@ -1,5 +1,32 @@
 # Android UDP protocol
 
+## OBD adapter and HSCAN observations
+
+Advertised fields `elm327` and `obd` enable the phone's adapter editor and HSCAN
+Vehicle details. `elm327.get {}` returns saved address/type/revision, busy state,
+operation/result, generation/completed and at most six scan tuples
+`[address, type (0 public / 1 random), RSSI]`.
+
+`elm327.scan {generation}` requires the current boot and compares the last known
+operation generation before admission. A repeated request with that generation
+returns the current scan status without starting another operation, including
+after completion. `elm327.set {rev,address,address_type}` uses the same saved
+configuration as the web editor. Repeating the identical save with the previous
+revision is acknowledged without another NVS write; conflicting revisions fail.
+Scan uses the existing busy/OTA/power admission guards. Adapter saves are
+blocked while an ELM operation is active, as in the web editor.
+
+`obd.get {page:0..4}` returns `obd:{page,pages:5,readings:{key:{value,age_ms}}}`.
+Each page contains up to six values in physical units, preserving individual
+varstore observation ages; unknowns use null value and age. These passive reads
+never connect BLE or wake the vehicle. They are not an atomic snapshot of all
+fields. The phone merges pages and clears the cache on gateway boot change.
+The exact keys/order follow `obd()` in `main/udp_protocol.c`; confidence and
+source layouts are documented in [OBD sampling](obd-sampling-plan.md).
+Scan results and even maximum-age pages stay within the 1024-byte datagram cap.
+
+## Connection and control
+
 See [correlation and loss recovery](udp-correlation.md) for the operation counter,
 message matching, deduplication, CAN trace and the phone's 5/6-second response
 budgets with a 15-second offline grace period. GW and phone builds should be
@@ -129,7 +156,7 @@ Operations: `info.get`, `state.get`, `command.get`, `climate.set`, `charge.mode.
 - New writes require exact gateway/boot, a deadline in the next 1–5000 ms, the current domain generation, fresh awake/parked observations, and for charging a connected cable. Only the explicit test backend accepts writes for now.
 - Acceptance is recorded before request publication. Deduplication by `(client,id)` returns the existing receipt without republishing. Changed command content gives `id_conflict`. Command queries are client-scoped; missing results give `result_unknown`, never replay.
 - One active command per domain. Stop can supersede a pending climate start; other in-flight conflicts are busy. Generation increments on acceptance.
-- Fixed cache: 256 accepted/in-flight/completed commands. Completed results stay ten minutes after completion. Never evict an unexpired entry to admit a new command. Restart clears cache and changes boot ID.
+- Fixed cache: 64 accepted/in-flight/completed commands. Completed results stay ten minutes after completion. Never evict an unexpired entry to admit a new command. Restart clears cache and changes boot ID.
 - Success requires matching fresh readback at/after acceptance; forced values count as current test input. Timeout after 30 seconds gives unknown. Observations are never updated optimistically.
 - To fit large ages/numbers, optional current, voltage and battery temperatures can be omitted in that order. Core vehicle/climate/charge and basic readings take priority. Info describes readable fields, not guaranteed presence in every packet.
 

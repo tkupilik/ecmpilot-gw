@@ -1,8 +1,8 @@
 {
   "frames_decoded": 181002,
   "full_bit_coverage_frames": 181002,
-  "compared_signal_values": 2151479,
-  "raw_field_values_checked": 323061,
+  "compared_signal_values": 2151657,
+  "raw_field_values_checked": 322705,
   "complete_108_cell_sweeps": 175,
   "nonzero_108_cell_sweeps": 173,
   "zero_or_unavailable_cell_sweeps": 2,
@@ -10,19 +10,20 @@
   "source_default_samples": 1357396,
   "source_commit": "67f7581e7622410efdbb29c7eda3b86982b9b450",
   "source_archive_sha256": "405cf360b4fcef85391caffd2a142769b4394ef82dc4ad2f7f879ca36717d951",
-  "dbc_sha256": "0c0b24c809c00e6efed0dcb7b51518528584699a7fcd8aa94ff2429722d8a1f3",
+  "dbc_sha256": "21757f70562d07256495aaf615a6f81ac858ffb3d6684b0bd4f50916a3c989e6",
   "cantools_version": "41.4.0",
   "observed_ids": 89,
   "messages_with_database_fields": 84,
   "raw_only_messages": 5,
-  "signals_in_dbc": 1161,
+  "signals_in_dbc": 1160,
   "audit_status_counts": {
     "retained_source": 1015,
     "excluded_out_of_payload": 12,
-    "raw_coverage": 89,
+    "raw_coverage": 87,
     "replaced_temperature_slot_mapping": 43,
     "temperature_slot_mapping": 55,
-    "corrected_cell_index_scale": 2
+    "corrected_cell_index_scale": 2,
+    "capture_current_candidate": 1
   },
   "source_match_counts": {
     "DLC_mismatch": 4,
@@ -34,8 +35,8 @@
     {
       "frames_decoded": 75231,
       "full_bit_coverage_frames": 75231,
-      "compared_signal_values": 809876,
-      "raw_field_values_checked": 123106,
+      "compared_signal_values": 809923,
+      "raw_field_values_checked": 123012,
       "complete_108_cell_sweeps": 47,
       "nonzero_108_cell_sweeps": 47,
       "zero_or_unavailable_cell_sweeps": 0,
@@ -5940,6 +5941,13 @@
         },
         {
           "id_hex": "5C3",
+          "signal": "BatteryCurrentCandidate",
+          "count": 47,
+          "min": 0.7000000000000001,
+          "max": 1.7000000000000002
+        },
+        {
+          "id_hex": "5C3",
           "signal": "BatterySoc",
           "count": 47,
           "min": 70.60000000000001,
@@ -6849,8 +6857,8 @@
     {
       "frames_decoded": 46338,
       "full_bit_coverage_frames": 46338,
-      "compared_signal_values": 594667,
-      "raw_field_values_checked": 89411,
+      "compared_signal_values": 594732,
+      "raw_field_values_checked": 89281,
       "complete_108_cell_sweeps": 64,
       "nonzero_108_cell_sweeps": 63,
       "zero_or_unavailable_cell_sweeps": 1,
@@ -12153,6 +12161,13 @@
         },
         {
           "id_hex": "5C3",
+          "signal": "BatteryCurrentCandidate",
+          "count": 65,
+          "min": 0.0,
+          "max": 0.0
+        },
+        {
+          "id_hex": "5C3",
           "signal": "BatterySoc",
           "count": 65,
           "min": 0.0,
@@ -12873,8 +12888,8 @@
     {
       "frames_decoded": 59433,
       "full_bit_coverage_frames": 59433,
-      "compared_signal_values": 746936,
-      "raw_field_values_checked": 110544,
+      "compared_signal_values": 747002,
+      "raw_field_values_checked": 110412,
       "complete_108_cell_sweeps": 64,
       "nonzero_108_cell_sweeps": 63,
       "zero_or_unavailable_cell_sweeps": 1,
@@ -18174,6 +18189,13 @@
           "count": 66,
           "min": -40,
           "max": 13
+        },
+        {
+          "id_hex": "5C3",
+          "signal": "BatteryCurrentCandidate",
+          "count": 66,
+          "min": 0.0,
+          "max": 0.0
         },
         {
           "id_hex": "5C3",

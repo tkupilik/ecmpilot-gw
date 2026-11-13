@@ -166,6 +166,23 @@ class VehicleControlTests(unittest.TestCase):
         self.assertGreaterEqual(self.sent(0x394)[0][0]-now,200)
         self.frame(0x3E0,'41 00 00 00 00 00 00 00');self.step()
         self.assertEqual('succeeded',self.receipt(req)['phase'])
+    def test_refresh_completion_generates_one_obd_event_and_cached_udp_is_silent(self):
+        req=self.start(normal=True);self.pump(240)
+        self.assertEqual(0,self.g.read('elm.snapshot.requested'))
+        self.frame(0x3E0,'41 00 00 00 00 00 00 00');self.step()
+        self.assertEqual('succeeded',self.receipt(req)['phase'])
+        self.assertEqual(1,self.g.read('elm.snapshot.requested'))
+        for _ in range(5):self.g.call(req);self.receipt(req);self.step()
+        self.assertEqual(1,self.g.read('elm.snapshot.requested'))
+        # An independent BLE failure does not change the confirmed INFO result.
+        self.g.set('elm.result',5,False);self.step()
+        self.assertEqual('succeeded',self.receipt(req)['phase'])
+
+    def test_failed_wake_does_not_generate_obd_event(self):
+        self.start();self.drain();self.pump(1500,bsi=None)
+        self.assertEqual([],self.sent(0x394))
+        self.assertEqual(0,self.g.read('elm.snapshot.requested'))
+
     def test_already_normal_skips_wake_but_checks_stability(self):
         self.start(normal=True);self.pump(180)
         self.assertEqual([],self.frames);self.pump(40)
@@ -204,6 +221,7 @@ class VehicleControlTests(unittest.TestCase):
         req=self.start(normal=True);self.pump(11000)
         self.assertEqual(3,len(self.sent(0x394)));self.assertEqual('unknown',self.receipt(req)['phase'])
         self.assertEqual(4,self.g.read('control.result'))
+        self.assertEqual(1,self.g.read('elm.snapshot.requested'))  # one sequence, three CAN attempts
     def test_submission_error_is_retried_not_reported_as_vehicle_success(self):
         req=self.start(normal=True);self.pump(2000,error=0x103)
         self.assertEqual(3,len(self.sent(0x394)));self.assertEqual('unknown',self.receipt(req)['phase'])

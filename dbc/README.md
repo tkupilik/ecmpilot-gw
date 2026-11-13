@@ -6,7 +6,7 @@ Load **[opel_corsa_e_hscan1.dbc](opel_corsa_e_hscan1.dbc)** for OBD pins 6/14 tr
 
 - **89 observed identifiers / 181,002 frames**, each with its observed DLC.
 - **84 messages with database fields**, five raw-only because no HS1 definition exists: `25A`, `352`, `3FA`, `494`, `4A2`.
-- **1,161 signals**, including source-reserved fields and raw coverage; these are not all independently validated physical quantities.
+- **1,160 signals**, including source-reserved fields and raw coverage; these are not all independently validated physical quantities.
 - Message names start with the **ECU alias and description**, e.g. `ABS_WheelSpeedRaw`, `BSI_Version`, `E_VCU_BattCellVoltages`, `VCU_TractionTemps`. CAN IDs remain in DBC identifiers/comments, not `Raw_<ID>` or `Hs1_<ID>` names.
 - Unknown senders use `Unknown_Message01` etc.; the inventory maps them to IDs. An ECU identity is not invented from payload resemblance.
 - When several source senders exist, the electric-VCU alternative is preferred for the name on this EV. All original alternatives remain in transmitter metadata, comments and the inventory. They are **database claims**, not measured physical transmitters; forwarding is possible.
@@ -21,6 +21,7 @@ Existing documented corrections remain:
 - `5A3`: impossible source cell-index factor 11 is replaced by candidate raw factor 1 for the observed 108-cell pack. Physical cell ordering is unverified.
 - `334`: `CellGroup` multiplexing for 108 logical cell voltages.
 - `3F4`: group/byte values become 54 logical temperature slots without asserting inconsistent source probe identities. Group-7 padding remains raw, not a sensor. This is not proof of 54 installed thermistors.
+- `5C3`: local `BatteryCurrentCandidate` replaces the two raw gaps between voltage and SOC with unsigned Motorola `12|11`, factor 0.1 A, offset 0. Heating capture values span 0.2-7.2 A. Physical direction/sign and unavailable codes are unverified; this is a local capture hypothesis, not a PSA-RE definition. The original source remains unchanged in source JSON.
 - `5C1`: misleading `BML_VERSION` becomes `VCU_TractionTemps`, with all six fitting fields retained.
 
 The ambiguous `563` layout and default-only `208/58E` fields remain available with warnings. Source multiplexing is preserved, including `55A`; unknown selector states retain raw coverage.
@@ -52,7 +53,7 @@ python -m unittest discover -s tests -p test_hscan1_dbc.py -v
 
 Alternatively repeat `--capture path.csv` for selected logs. Each log retains its relative clock and frame order; period statistics never bridge files. Inputs are not modified.
 
-The generator performs no vehicle I/O. It reloads the actual export with strict bounds/overlap checks and decodes **all 181,002 frames**, comparing **2,151,479 named field values and 323,061 raw/reserved values** against an independent MSB-first extractor. Four tests cover unavailable-only fields, enum quoting, payload bounds, signed multiplexing, unknown selector states, ECU naming and independent clocks. These checks validate conversion/coverage, not every physical meaning.
+The generator performs no vehicle I/O. It reloads the actual export with strict bounds/overlap checks and decodes **all 181,002 frames**, comparing **2,151,657 named field values and 322,705 raw/reserved values** against an independent MSB-first extractor. Five tests cover unavailable-only fields, enum quoting, payload bounds, signed multiplexing, unknown selector states, ECU naming and independent clocks. These checks validate conversion/coverage, not every physical meaning.
 
 Outputs:
 

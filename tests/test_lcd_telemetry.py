@@ -6,6 +6,7 @@ import unittest
 import cantools
 from jinja2 import Environment, StrictUndefined
 from test_udp import Codec, ROOT
+from ha_json import HaJson
 
 
 class TelemetryParityTests(unittest.TestCase):
@@ -15,16 +16,12 @@ class TelemetryParityTests(unittest.TestCase):
         self.lib.gw_vehicle_init()
         self.lib.gw_can_info_decode.argtypes = [c.c_uint32, c.c_void_p, c.c_size_t, c.c_bool, c.c_bool]
         self.lib.gw_can_info_init()
-        self.lib.gw_ha_state_json.restype = c.c_void_p
-        self.lib.gw_ha_diagnostics_json.restype = c.c_void_p
+        self.ha = HaJson(self.lib)
         self.lib.gw_ha_diagnostics_due.argtypes = [c.c_uint64, c.c_uint64, c.c_bool]
         self.lib.gw_ha_diagnostics_due.restype = c.c_bool
-        self.lib.cJSON_free.argtypes = [c.c_void_p]
         self.lib.gw_ha_entity_count.restype = c.c_size_t
         self.lib.gw_ha_entity_key.argtypes = [c.c_size_t]
         self.lib.gw_ha_entity_key.restype = c.c_char_p
-        self.lib.gw_ha_discovery_json.argtypes = [c.c_size_t] + [c.c_char_p]*5 + [c.c_uint]
-        self.lib.gw_ha_discovery_json.restype = c.c_void_p
 
     def frame(self, ident, data):
         return self.lib.gw_can_info_decode(ident, bytes(data), len(data), False, False)
@@ -32,12 +29,9 @@ class TelemetryParityTests(unittest.TestCase):
     def value(self, name):
         return self.lib.varstore_read(self.g.ids[name], 0, -99999)
 
-    def parse_owned(self, pointer):
-        self.assertTrue(pointer)
-        try:
-            return json.loads(c.string_at(pointer))
-        finally:
-            self.lib.cJSON_free(pointer)
+    def parse_json(self, data):
+        self.assertTrue(data)
+        return json.loads(data)
 
     def climate(self, left=9, right=11):
         # Center21C and relative350 codes:9=X-1,11=X; evap raw455=5.5C.
@@ -184,39 +178,39 @@ class TelemetryParityTests(unittest.TestCase):
 
     def test_ha_fast_bsi_diagnostics_never_renews_old_soc(self):
         self.frame(0x3E0, bytes([85, 0, 0, 0, 0, 0, 0, 0]))
-        before = self.parse_owned(self.lib.gw_ha_state_json())
+        before = self.parse_json(self.ha.state())
         self.g.advance(360000)
         self.frame(0x036, bytes(8))
         self.assertTrue(self.lib.gw_ha_diagnostics_due(self.g.now, self.g.now - 1000, True))
-        ages = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        ages = self.parse_json(self.ha.diagnostics())
         self.assertEqual(360, ages['vehicle_data_age_s'])
         self.assertEqual(360, ages['age_s']['soc_pct'])
         self.assertEqual(0, ages['age_s']['bsi_state'])
-        self.assertEqual(85, self.parse_owned(self.lib.gw_ha_state_json())['soc_pct'])
+        self.assertEqual(85, self.parse_json(self.ha.state())['soc_pct'])
         self.frame(0x3E0, bytes([85, 0, 0, 0, 0, 0, 0, 0]))
-        ages = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        ages = self.parse_json(self.ha.diagnostics())
         self.assertEqual(0, ages['vehicle_data_age_s'])
-        self.assertEqual(before['soc_pct'], self.parse_owned(self.lib.gw_ha_state_json())['soc_pct'])
+        self.assertEqual(before['soc_pct'], self.parse_json(self.ha.state())['soc_pct'])
 
     def test_ha_uses_same_vehicle_values_and_does_not_wake(self):
         self.climate()
         self.frame(0x396, bytes.fromhex('00 8E A3 00 C8 09'))
         self.lib.varstore_write(self.g.ids['vehicle.range_km_x10'], 2145)
         before = self.value('udp.wake_request_count')
-        state = self.parse_owned(self.lib.gw_ha_state_json())
+        state = self.parse_json(self.ha.state())
         self.assertEqual(214.5, state['range_km'])
         self.assertEqual(20, state['climate_left_setpoint_c'])
         self.assertEqual(12.6, state['aux_battery_voltage_v'])
         self.assertNotIn('cabin_c', state)
         self.assertEqual(before, self.value('udp.wake_request_count'))
-        self.assertEqual(48, self.lib.gw_ha_entity_count())
+        self.assertEqual(75, self.lib.gw_ha_entity_count())
         self.assertNotIn('demo', state)
         self.assertNotIn('age_s', state)
-        diagnostics = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        diagnostics = self.parse_json(self.ha.diagnostics())
         self.assertNotIn('demo', diagnostics['age_s'])
         for i in range(self.lib.gw_ha_entity_count()):
             key = self.lib.gw_ha_entity_key(i).decode()
-            discovery = self.parse_owned(self.lib.gw_ha_discovery_json(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
+            discovery = self.parse_json(self.ha.discovery(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
             if key == 'vehicle_refresh':
                 self.assertEqual('gw/command/request', discovery['command_topic'])
                 self.assertFalse(discovery['retain'])
@@ -246,35 +240,35 @@ class TelemetryParityTests(unittest.TestCase):
             self.assertEqual(discovery['state_topic'], discovery['availability'][1]['topic'])
             self.assertNotIn('command_topic', discovery)
         self.g.advance(6001)
-        state = self.parse_owned(self.lib.gw_ha_state_json())
+        state = self.parse_json(self.ha.state())
         self.assertEqual(20, state['climate_left_setpoint_c'])
         self.assertEqual(12.6, state['aux_battery_voltage_v'])
-        self.assertGreaterEqual(self.parse_owned(self.lib.gw_ha_diagnostics_json())['age_s']['climate_left_setpoint_c'], 6)
+        self.assertGreaterEqual(self.parse_json(self.ha.diagnostics())['age_s']['climate_left_setpoint_c'], 6)
 
     def test_ha_observations_change_only_with_values_not_source_age(self):
         self.g.set('battery.soc_pct_x10', 570, force=False)
         self.g.set('charge.connected', 1, force=False)
         self.g.set('charge.state', 2, force=False)
         self.g.set('temperature.outside_mc', 5400, force=False)
-        original = self.parse_owned(self.lib.gw_ha_state_json())
-        original_ages = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        original = self.parse_json(self.ha.state())
+        original_ages = self.parse_json(self.ha.diagnostics())
         self.g.advance(301000)
-        self.assertEqual(original, self.parse_owned(self.lib.gw_ha_state_json()))
-        aged = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        self.assertEqual(original, self.parse_json(self.ha.state()))
+        aged = self.parse_json(self.ha.diagnostics())
         self.assertEqual(301, aged['age_s']['soc_pct'])
         self.assertNotEqual(original_ages, aged)
         self.g.set('battery.soc_pct_x10', 580, force=False)
-        changed = self.parse_owned(self.lib.gw_ha_state_json())
+        changed = self.parse_json(self.ha.state())
         self.assertEqual({'soc_pct'}, {key for key in original if original[key] != changed[key]})
         # Refreshing the same value is a fresh observation, not a new HA value.
         self.g.set('battery.soc_pct_x10', 580, force=False)
-        self.assertEqual(changed, self.parse_owned(self.lib.gw_ha_state_json()))
+        self.assertEqual(changed, self.parse_json(self.ha.state()))
         self.lib.varstore_invalidate(self.g.ids['battery.soc_pct_x10'])
-        self.assertIsNone(self.parse_owned(self.lib.gw_ha_state_json())['soc_pct'])
+        self.assertIsNone(self.parse_json(self.ha.state())['soc_pct'])
 
     def ha_configs(self):
         for i in range(self.lib.gw_ha_entity_count()):
-            config = self.parse_owned(self.lib.gw_ha_discovery_json(
+            config = self.parse_json(self.ha.discovery(
                 i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
             if 'value_template' in config:
                 yield self.lib.gw_ha_entity_key(i).decode(), config
@@ -303,8 +297,8 @@ class TelemetryParityTests(unittest.TestCase):
         self.g.set('battery.soc_pct_x10', 570, force=False)
         self.g.set('bsi.door_rear_right_open', 0, force=False)
         self.g.set('bsi.door_driver_open', 1, force=False)
-        state = self.parse_owned(self.lib.gw_ha_state_json())
-        diagnostics = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        state = self.parse_json(self.ha.state())
+        diagnostics = self.parse_json(self.ha.diagnostics())
         for key, config in self.ha_configs():
             data = diagnostics if key == 'vehicle_data_age_s' else state
             with self.subTest(key=key):
@@ -318,15 +312,19 @@ class TelemetryParityTests(unittest.TestCase):
                     self.assertEqual({'age_s': diagnostics['age_s'], 'received_at': 123456}, attrs)
 
     def test_ha_retained_unavailable_snapshot_is_safe_for_legacy_subscribers(self):
-        self.lib.gw_ha_unavailable_json.restype = c.c_void_p
         # Even when live values exist, reconnect must retain no vehicle values.
         self.g.set('battery.soc_pct_x10', 570)
         self.g.set('bsi.door_rear_right_open', 1)
-        data = self.parse_owned(self.lib.gw_ha_unavailable_json())
+        data = self.parse_json(self.ha.unavailable())
         env = Environment(undefined=StrictUndefined)
         for key, config in self.ha_configs():
             with self.subTest(key=key):
-                self.assertIsNone(data[key])
+                self.assertIsNone(data.get(key))
+                if key.startswith('obd_'):
+                    self.assertNotIn(key, data)
+                    self.assertEqual('None', env.from_string(config['value_template']).render(value_json=data))
+                    self.assertEqual('offline', env.from_string(config['availability'][1]['value_template']).render(value_json=data))
+                    continue
                 self.assertIsNone(data['age_s'][key])
                 legacy = "{{ {'age_s': value_json.age_s.KEY, 'stale': (value_json.age_s.KEY is not none and value_json.age_s.KEY > 300)} | tojson }}".replace('KEY', key)
                 self.assertEqual({'age_s': None, 'stale': False}, json.loads(env.from_string(legacy).render(value_json=data)))
@@ -339,8 +337,8 @@ class TelemetryParityTests(unittest.TestCase):
                        'current_a', 'charge_power_kw', 'charge_remaining_min'}
         # A manual Force must not resurrect an unsupported MQTT sensor.
         self.g.set('battery.current_ma', 12000)
-        state = self.parse_owned(self.lib.gw_ha_state_json())
-        diagnostics = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        state = self.parse_json(self.ha.state())
+        diagnostics = self.parse_json(self.ha.diagnostics())
         active = {self.lib.gw_ha_entity_key(i).decode() for i in range(self.lib.gw_ha_entity_count())}
         for key in unsupported | {'demo'}:
             self.assertNotIn(key, active)
@@ -359,14 +357,14 @@ class TelemetryParityTests(unittest.TestCase):
         self.assertIsNone(self.lib.gw_ha_retired_component(count))
         i = next(i for i in range(self.lib.gw_ha_entity_count())
                  if self.lib.gw_ha_entity_key(i) == b'aux_battery_voltage_v')
-        config = self.parse_owned(self.lib.gw_ha_discovery_json(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
+        config = self.parse_json(self.ha.discovery(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
         self.assertEqual(1, config['suggested_display_precision'])
         self.assertEqual('V', config['unit_of_measurement'])
         self.assertEqual('gw_test_aux_battery_voltage_v', config['unique_id'])
         self.g.set('charge.mode', 1)
-        self.assertEqual('delayed', self.parse_owned(self.lib.gw_ha_state_json())['charge_mode'])
+        self.assertEqual('delayed', self.parse_json(self.ha.state())['charge_mode'])
         for i in range(self.lib.gw_ha_entity_count()):
-            config = self.parse_owned(self.lib.gw_ha_discovery_json(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
+            config = self.parse_json(self.ha.discovery(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 15))
             self.assertNotIn('Deferred', config['name'])
             if self.lib.gw_ha_entity_key(i) == b'charge_mode':
                 self.assertEqual(['immediate', 'delayed'], config['options'])
@@ -385,9 +383,9 @@ class TelemetryParityTests(unittest.TestCase):
             self.g.set(key, value, force=False)
         before = self.value('udp.wake_request_count')
         self.g.advance(301000)
-        state = self.parse_owned(self.lib.gw_ha_state_json())
+        state = self.parse_json(self.ha.state())
         self.assertEqual(57, state['soc_pct'])
-        diagnostics = self.parse_owned(self.lib.gw_ha_diagnostics_json())
+        diagnostics = self.parse_json(self.ha.diagnostics())
         self.assertEqual(301, diagnostics['vehicle_data_age_s'])
         self.assertEqual(301, diagnostics['age_s']['soc_pct'])
         self.assertEqual('normal', state['bsi_state'])
@@ -403,11 +401,11 @@ class TelemetryParityTests(unittest.TestCase):
         self.assertEqual('charging', state['charge_state'])
         self.assertEqual('on', state['climate_state'])
         self.g.set('battery.soc_pct_x10', 580)
-        state = self.parse_owned(self.lib.gw_ha_state_json())
+        state = self.parse_json(self.ha.state())
         self.assertEqual(58, state['soc_pct'])
-        self.assertEqual(0, self.parse_owned(self.lib.gw_ha_diagnostics_json())['age_s']['soc_pct'])
+        self.assertEqual(0, self.parse_json(self.ha.diagnostics())['age_s']['soc_pct'])
         self.lib.varstore_force(self.g.ids['battery.soc_pct_x10'], False, 0)
-        self.assertEqual(57, self.parse_owned(self.lib.gw_ha_state_json())['soc_pct'])
+        self.assertEqual(57, self.parse_json(self.ha.state())['soc_pct'])
         self.assertEqual(before, self.value('udp.wake_request_count'))
 
     def test_legacy_hscan_never_transmits_even_with_forced_requests(self):

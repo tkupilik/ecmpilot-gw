@@ -15,6 +15,30 @@ def definition(name, length, signals, senders=None):
 
 
 class Hscan1DatabaseTest(unittest.TestCase):
+    def test_local_current_candidate_replaces_raw_gaps_without_changing_soc_voltage(self):
+        defs={0x5C3:definition('EV_DRIVE_STATUS_2',8,{
+            'HV_BATTERY_ACTUAL_VOLTAGE':{'bits':'1.7-2.5','factor':0.25},
+            'HV_BATTERY_SOC_2':{'bits':'3.1-4.0','factor':0.1},
+        },['VCU'])}
+        frames=[(0,0x5C3,bytes.fromhex('D480B7500007D000')),
+                (1,0x5C3,bytes.fromhex('D48003500007D000'))]
+        db,_,origins,audit=g.build([('current.csv',frames)],defs)
+        loaded=cantools.database.load_string(db.as_dbc_string(),strict=True)
+        msg=loaded.get_message_by_frame_id(0x5C3)
+        current=msg.get_signal_by_name('BatteryCurrentCandidate')
+        self.assertEqual((12,11,'big_endian',False),(current.start,current.length,current.byte_order,current.is_signed))
+        self.assertIn('CAPTURE_CANDIDATE',current.comment)
+        self.assertIn('Local capture',current.comment)
+        self.assertNotIn('PSA-RE bits',current.comment)
+        self.assertAlmostEqual(4.5,msg.decode(frames[0][2])['BatteryCurrentCandidate'])
+        self.assertEqual(0,msg.decode(frames[1][2])['BatteryCurrentCandidate'])
+        for _,_,data in frames:
+            decoded=msg.decode(data)
+            self.assertAlmostEqual(84.8,decoded['BatterySoc'])
+            self.assertEqual(425,decoded['BatteryVoltage'])
+        self.assertTrue(any(a['status']=='capture_current_candidate' for a in audit))
+        g.verify(loaded,frames,origins)
+
     def test_default_or_invalid_only_field_is_retained_and_enum_quotes_roundtrip(self):
         defs = {0x208: definition('ENGINE_DATA', 2, {
             'UNVERIFIED_RPM': {'bits': '1.7-1.0', 'factor': 50, 'invalid': 255, 'default': 0},

@@ -1,5 +1,7 @@
 # Home Assistant / MQTT
 
+Memory layout and installed-board validation: [fixed MQTT memory budget](mqtt-memory.md).
+
 Dashboard card: [vehicle status card and paste instructions](home-assistant/README.md)
 ([ready-to-paste YAML](home-assistant/vehicle-card.yaml)). Read-only, built-in
 Markdown card with entity detail dialogs for SOC, ambient temperature and 12V SOC;
@@ -27,7 +29,7 @@ browser's edits; retrying the same desired settings is idempotent.
 
 ## Vehicle observations
 
-There are **47 observation/diagnostic entities** covering SOC/range, available electrical and
+There are **74 observation/diagnostic entities** covering SOC/range, available electrical and
 thermal observations, charging, preconditioning, 12 V battery, BSI state and data
 age, doors/locks, trips/consumption, four native programs and charge-limit status.
 Unsupported INFO measurements are not exported. Program times use the vehicle's
@@ -69,13 +71,48 @@ Unknown/invalid/out-of-range values become JSON null; only that entity becomes
 unavailable. No battery energy/capacity is invented. The stored
 charging start stays visible in immediate mode too, matching the phone.
 
+## Passive OBD observations
+
+A saved BLE ELM327 adapter enables a short snapshot after each vehicle refresh.
+HA receives 27 new `obd_*` entities through the same bounded MQTT publisher.
+The readings were checked against vehicle observations on 2026-11-13; discovery
+names no longer carry candidate suffixes. The OBD SOC/voltage source
+stays separate from canonical INFO SOC. Missing observations remain unavailable,
+while old samples retain their values and individual `age_s` entries. None of
+these observations changes charging-control logic.
+
+| HA state keys (all prefixed `obd_`) | Units |
+| --- | --- |
+| `energy_remaining_kwh`, `energy_total_kwh` | kWh |
+| `battery_min_c`, `battery_average_c`, `dcdc_c` | degrees C |
+| `soc_pct`, `voltage_v`, `current_a` | %, V, A (unsigned current magnitude) |
+| `cell_min_v`, `cell_max_v`, `cell_spread_mv`, `insulation_kohm` | V, V, mV, kOhm |
+| `soh_capacity_pct`, `soh_resistance_pct` | % |
+| `hvac_upstream_c`, `heater_outlet_c`, `heater_setpoint_c` | degrees C |
+| `evaporator_c`, `evaporator_setpoint_c`, `airflow_gps` | degrees C, degrees C, g/s |
+| `coolant_c`, `short_loop_c`, `chiller_request` | degrees C, degrees C, boolean |
+| `inverter_c`, `stator_c`, `compressor_current_a` | degrees C, degrees C, A |
+| `charge_remaining_min` | min; independent of INFO charging time |
+
+All temperature entities suggest one decimal place for HA display. Minimum and
+maximum cell voltages retain three decimal places. All five `0x3CE` temperatures are included: upstream air, heater
+outlet water, heater water setpoint, evaporator probe and evaporator setpoint.
+
+Energy uses the pinned DBC's 32 Wh/raw scale. Compressor current is not reported
+as heating power. HV battery current is a separate unsigned observation
+(`0x5C3`, Motorola `12|11`, 0.1 A/raw); no charge/discharge direction is inferred.
+It does not update canonical current, power or controls.
+No maximum battery temperature is fabricated.
+See [the acquisition list and source rules](obd-sampling-plan.md).
+
 ## Topics and availability
 
 Node: `ecmpilot_gw_<12-digit station MAC>`, separate from LCD. Default topics:
 
 - `ecmpilot/<node>/state`: JSON observation values only; QoS0, unretained.
   On connect, old retained measurements are replaced by a retained JSON
-  placeholder containing only null values (including the legacy age map).
+  placeholder containing the legacy null values and age map; new OBD keys
+  are omitted and their guarded templates treat them as unavailable.
   HA therefore cannot restore stale vehicle values on a later subscription.
   No empty payload is published on this data topic; existing JSON templates
   must be able to parse the migration message. Live snapshots stay unretained.
@@ -130,3 +167,8 @@ MQTT command tests additionally cover duplicate suppression, shared phone/HA
 Busy admission, boot/retained-message rejection, unsupported operations, button
 templates and actual controller readback before success. Incoming payloads are
 bounded to 512 bytes; two request and four response slots bound transport RAM.
+
+MQTT starts after the station receives its IP address, rather than immediately
+when the network task starts. Waiting for DHCP does not create a DNS error or
+enter MQTT's reconnect delay. The publisher checks station readiness every
+100 ms; later broker/transport failures still use ESP-MQTT's normal reconnect.

@@ -65,3 +65,16 @@ test('an already open log shows the new previous tail after a restart',async()=>
   assert.match(p.ids.output.textContent,/BSI PowerManagement: 0 -> 1/);
   assert.match(p.ids.output.textContent,/new boot/);
 });
+
+test('formats ESP uptime as hours, minutes, seconds and milliseconds for both boots',async()=>{
+  const p=await page();
+  p.add('\x1b[32mI (0) app: boot\x1b[0m\nI (6117) wifi: ready\nE (83438) mqtt: timeout\n');
+  p.warmRestart();p.add('W (60000001) test: long uptime\nI (9124) network: IP\nraw value (1234) stays unchanged\n');
+  await p.select('log');const text=p.ids.output.textContent;
+  assert.match(text,/I \(00:00:00\.000\) app: boot/);
+  assert.match(text,/I \(00:00:06\.117\) wifi: ready/);
+  assert.match(text,/E \(00:01:23\.438\) mqtt: timeout/);
+  assert.match(text,/W \(16:40:00\.001\) test: long uptime/);
+  assert.match(text,/I \(00:00:09\.124\) network: IP/);
+  assert.match(text,/raw value \(1234\) stays unchanged/);
+});

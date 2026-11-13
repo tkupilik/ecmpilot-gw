@@ -32,7 +32,7 @@ Request example (replace the example boot with the actual value):
 {"v":1,"id":"00000000000000000000000000000001","boot":"0123456789abcdef0123456789abcdef","op":"vehicle.refresh","args":{}}
 ```
 
-IDs contain 32 lowercase hexadecimal characters. **A new intended action needs a new ID.** Transport retries of the same action must preserve both ID and content. GW retains refresh results in RAM for ten minutes after completion; duplicate delivery within that window does not repeat physical work. Busy rejections are cached too: another intended attempt five minutes later needs a new ID. The cache shares 256 entries with the phone and rejects new actions when full. Reboot clears the cache; an old `boot` no longer authorizes a command.
+IDs contain 32 lowercase hexadecimal characters. **A new intended action needs a new ID.** Transport retries of the same action must preserve both ID and content. GW retains refresh results in RAM for ten minutes after completion; duplicate delivery within that window does not repeat physical work. Busy rejections are cached too: another intended attempt five minutes later needs a new ID. The cache shares 64 entries with the phone and rejects new actions when full. Reboot clears the cache; an old `boot` no longer authorizes a command.
 
 The maximum request size is 512 bytes. Unknown/duplicate JSON keys, wrong types, invalid nested messages and unsupported operations are rejected or discarded. Messages delivered by the broker with the retained flag are discarded without execution. Use a clean session and `retain=false`; GW uses a clean MQTT session. Messages waiting in the local queue for more than five seconds or across a reconnect are not executed.
 

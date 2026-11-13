@@ -68,6 +68,15 @@ class AutoRefreshTests(unittest.TestCase):
         self.tick(bsi=None)
         self.assertEqual(119_980, self.status()['remaining_ms'])
 
+    def test_automatic_refresh_produces_same_obd_event_as_explicit_refresh(self):
+        self.enable(standby_min=1)
+        self.tick(ms=60_000,bsi=None)
+        self.h.pump(500)
+        self.assertEqual(1,len(self.h.sent(0x394)))
+        self.h.frame(0x3E0,'41 00 00 00 00 00 00 00');self.tick()
+        self.assertEqual(1,self.g.read('elm.snapshot.requested'))
+        self.assertEqual(1,self.status()['last_result'])
+
     def test_unknown_aux_soc_allows_one_cycle_then_known_low_soc_pauses(self):
         self.enable(standby_min=1)
         self.tick(ms=60_000, bsi=None)

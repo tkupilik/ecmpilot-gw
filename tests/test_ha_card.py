@@ -16,8 +16,9 @@ class HaCardTests(unittest.TestCase):
         self.gateway_entity = 'binary_sensor.ecmpilot_gateway_charge_limit_enabled'
         self.soc = self.prefix + 'battery_state_of_charge'
         self.outside = self.prefix + 'outside_temperature'
+        self.battery = self.prefix + 'battery_average_temperature'
         self.values = {
-            self.soc: '57', self.outside: '5.4',
+            self.soc: '57', self.outside: '5.4', self.battery: '9.06',
             self.prefix + 'estimated_range': '214',
             self.prefix + '12v_battery_state_of_charge': '81',
             self.prefix + 'bsi_state': 'standby',
@@ -31,7 +32,7 @@ class HaCardTests(unittest.TestCase):
             self.gateway_entity: 'off',
         }
         self.attrs = {'age_s': dict.fromkeys((
-            'soc_pct', 'range_km', 'outside_c', 'aux_battery_soc_pct',
+            'soc_pct', 'range_km', 'outside_c', 'obd_battery_average_c', 'aux_battery_soc_pct',
             'bsi_state', 'climate_state', 'charge_state', 'charge_mode',
             'charge_connected', 'charge_start_local', 'locking_state'), 0),
             'received_at': self.wall}
@@ -72,6 +73,22 @@ class HaCardTests(unittest.TestCase):
         self.assertIn('Updated just now', renewed)
         self.assertIn('<font size="7">', renewed)
         self.assertIn('<font color="#8b929a">Ambient temperature 5.4 °C</font>', renewed)
+
+    def test_average_battery_temperature_is_above_ambient_and_keeps_its_own_age(self):
+        self.values[self.prefix+'battery_minimum_temperature']='4.0'
+        text=self.template.render()
+        self.assertIn('Battery temperature 9.1 °C',text)
+        self.assertLess(text.index('Battery temperature'),text.index('Ambient temperature'))
+        self.attrs['age_s']['obd_battery_average_c']=301
+        text=self.template.render()
+        self.assertIn('<font color="#8b929a">Battery temperature 9.1 °C</font>',text)
+        self.assertNotIn('<font color="#8b929a">Ambient temperature',text)
+        self.values.pop(self.battery)
+        self.assertIn('Battery temperature —',self.template.render())
+
+    def test_original_candidate_entity_name_works_without_renaming_in_ha(self):
+        self.values[self.battery+'_candidate']=self.values.pop(self.battery)
+        self.assertIn('Battery temperature 9.1 °C',self.template.render())
 
     def test_missing_diagnostics_do_not_hide_available_values_or_claim_freshness(self):
         self.attrs = {}

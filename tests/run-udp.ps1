@@ -8,9 +8,9 @@ New-Item -ItemType Directory -Force -Path $out | Out-Null
 $json = Join-Path $IdfPath 'components/json/cJSON'
 & "$toolBin/llvm-dlltool.exe" -m i386:x86-64 -d "$PSScriptRoot/host/msvcrt.def" -l "$out/msvcrt.lib"
 if ($LASTEXITCODE) { throw 'MSVCRT import library failed.' }
-$flags = @('--target=x86_64-pc-windows-msvc','-std=c11','-ffreestanding','-fno-builtin','-fno-stack-protector','-O2','-DCJSON_HIDE_SYMBOLS',"-I$PSScriptRoot/host/include", "-I$projectRoot/main", "-I$projectRoot/components/varstore/include", "-I$projectRoot/components/protothreads/include", "-I$json",'-c')
+$flags = @('--target=x86_64-pc-windows-msvc','-std=c11','-ffreestanding','-fno-builtin','-fno-stack-protector','-O2','-DCJSON_HIDE_SYMBOLS',"-I$PSScriptRoot/host/include", "-I$projectRoot/main", "-I$projectRoot/components/varstore/include", "-I$projectRoot/components/protothreads/include", "-I$json", "-I$IdfPath/components/mqtt/esp-mqtt/lib/include",'-c')
 $sources = @('main/power_policy.c','tests/host/power_adapter.c','components/varstore/varstore.c','main/process_data.c','main/can_rx_data.c','main/can_decode.c','main/can_hs1_decode.c','main/can_info_decode.c','main/can_wake.c','main/vehicle_data.c','main/vehicle_control.c','main/ha_telemetry.c','main/gvret_protocol.c','main/vars_http.c','main/udp_protocol.c','main/settings.c','main/log_buffer.c','main/retained_log.c','main/log_capture.c','main/task_stats.c','tests/host/clock.c','tests/host/settings_storage.c','tests/host/log_sink.c','tests/host/task_snapshot.c','tests/host/vars_http_sink.c')
-$sources = @('main/vehicle_clock.c','main/charge_schedule.c','main/auto_refresh.c','main/ha_settings.c','main/low_power.c') + $sources
+$sources = @('main/json_writer.c','main/mqtt_fixed_outbox.c','main/elm327.c','main/elm_protocol.c','main/obd_snapshot.c','main/vehicle_clock.c','main/charge_schedule.c','main/auto_refresh.c','main/ha_settings.c','main/low_power.c') + $sources
 $objects = @()
 foreach ($source in $sources) {
     $object = Join-Path $out ((Split-Path $source -Leaf) + '.obj')
@@ -25,6 +25,11 @@ $exports += @('gw_power_policy_init','gw_power_policy_tick','gw_power_request','
 $exports += @('gw_gvret_protocol_reset','gw_gvret_protocol_feed') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_charge_schedule_init','gw_charge_schedule_tick','gw_charge_schedule_blocks_sleep','gw_vehicle_clock_read','gw_vehicle_clock_receive') | ForEach-Object { '/export:' + $_ }
 $exports += '/export:gw_auto_refresh_init'
+$exports += @('gw_elm_init','gw_elm_save','gw_elm_request','gw_elm_json','gw_elm_response_reset','gw_elm_response_feed','gw_elm_response_ok','gw_elm_response_identified','gw_elm_adapter_error','gw_elm_temperature') | ForEach-Object { '/export:' + $_ }
+$exports += @('gw_elm_monitor_feed','gw_elm_hscan_temperature') | ForEach-Object { '/export:' + $_ }
+$exports += @('outbox_init','outbox_enqueue','outbox_get','outbox_dequeue','outbox_delete_item','outbox_item_get_data','outbox_delete','outbox_set_pending','outbox_item_get_pending','outbox_set_tick','outbox_delete_single_expired','outbox_delete_expired','outbox_get_size','outbox_delete_all_items','outbox_destroy','gw_mqtt_outbox_reserved_bytes','gw_mqtt_outbox_full_count') | ForEach-Object { '/export:' + $_ }
+$exports += @('gw_elm_refresh_poll','gw_elm_monitor_reset','gw_obd_target','gw_obd_publish') | ForEach-Object { '/export:' + $_ }
+$exports += '/export:gw_mqtt_publication_fits'
 $exports += '/export:gw_ha_unavailable_json'
 $exports += '/export:gw_ha_diagnostics_due'
 $exports += @('gw_low_power_init','gw_low_power_tick','gw_low_power_eligible','gw_low_power_json','gw_low_power_save','gw_power_auto_request','gw_vehicle_control_busy') | ForEach-Object { '/export:' + $_ }
@@ -45,7 +50,7 @@ if ($LASTEXITCODE) { throw 'Protocol test library link failed.' }
 $infoObjects = @()
 foreach ($source in $sources) {
     $original = Join-Path $out ((Split-Path $source -Leaf) + '.obj')
-    if ($source -in @('main/process_data.c','main/can_rx_data.c','main/can_decode.c','main/can_wake.c','main/vehicle_data.c','main/vehicle_control.c','main/low_power.c','main/charge_schedule.c','main/udp_protocol.c','main/gvret_protocol.c')) {
+    if ($source -in @('main/obd_snapshot.c','main/process_data.c','main/can_rx_data.c','main/can_decode.c','main/can_wake.c','main/vehicle_data.c','main/vehicle_control.c','main/low_power.c','main/charge_schedule.c','main/udp_protocol.c','main/gvret_protocol.c')) {
         $original = Join-Path $out ('info-' + (Split-Path $source -Leaf) + '.obj')
         & $compiler.FullName @flags -DCONFIG_GW_CAN_INFO=1 -Wall -Wextra -Werror "$projectRoot/$source" -o $original
         if ($LASTEXITCODE) { throw "INFO compilation failed: $source" }
@@ -56,6 +61,8 @@ foreach ($source in $sources) {
 if ($LASTEXITCODE) { throw 'INFO test library link failed.' }
 & $PythonPath "$PSScriptRoot/build_gvret_host.py"
 if ($LASTEXITCODE) { throw 'GVRET test library build failed.' }
+& $PythonPath "$PSScriptRoot/build_mqtt_wire_host.py"
+if ($LASTEXITCODE) { throw 'MQTT wire regression library build failed.' }
 & $PythonPath "$PSScriptRoot/build_retained_log_host.py"
 if ($LASTEXITCODE) { throw 'RTC log test library build failed.' }
 $env:PYTHONDONTWRITEBYTECODE = '1'

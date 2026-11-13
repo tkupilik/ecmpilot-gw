@@ -1200,8 +1200,7 @@ BO_ 1475 VCU_EvDriveStatus2: 8 VCU
  SG_ RawByte6 : 47|8@0+ (1,0) [0|255] "raw"  MDS,BSI
  SG_ RawByte5 : 39|8@0+ (1,0) [0|255] "raw"  MDS,BSI
  SG_ BatterySoc : 17|10@0+ (0.1,0) [0|100] "%"  MDS,BSI
- SG_ RawBits16_21 : 23|6@0+ (1,0) [0|63] "raw"  MDS,BSI
- SG_ RawBits11_15 : 12|5@0+ (1,0) [0|31] "raw"  MDS,BSI
+ SG_ BatteryCurrentCandidate : 12|11@0+ (0.1,0) [0|204.7] "A"  MDS,BSI
  SG_ BatteryVoltage : 7|11@0+ (0.25,0) [0|500] "V"  MDS,BSI
 
 BO_ 1483 CVM_CmfSupervision: 8 CVM
@@ -2507,8 +2506,7 @@ CM_ SG_ 1475 RawByte7 "RAW. PSA-RE bits 7.7-7.0. Raw unmapped/padding bits; no p
 CM_ SG_ 1475 RawByte6 "RAW. PSA-RE bits 6.7-6.0. Raw unmapped/padding bits; no physical interpretation.";
 CM_ SG_ 1475 RawByte5 "RAW. PSA-RE bits 5.7-5.0. Raw unmapped/padding bits; no physical interpretation.";
 CM_ SG_ 1475 BatterySoc "OWNER_CONFIRMED in READY capture: speed/SOC agree with vehicle; startup values need validity gating. PSA-RE bits 3.1-4.0. HV battery state of charge (%) Raw invalid=1023; numeric DBC decoders may still scale it: check raw before use.";
-CM_ SG_ 1475 RawBits16_21 "RAW. PSA-RE bits 3.7-3.2. Raw unmapped/padding bits; no physical interpretation.";
-CM_ SG_ 1475 RawBits11_15 "RAW. PSA-RE bits 2.4-2.0. Raw unmapped/padding bits; no physical interpretation.";
+CM_ SG_ 1475 BatteryCurrentCandidate "CAPTURE_CANDIDATE: probable HV battery current; not independently validated. Local capture bits 2.4-3.2. Local hscan_topeni_chlazeni.csv analysis: unsigned Motorola 12|11, 0.1 A/raw, offset zero; probable HV battery current. Direction, sign encoding and unavailable values are unverified; not a validated bidirectional current or power measurement.";
 CM_ SG_ 1475 BatteryVoltage "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 1.7-2.5. HV battery actual voltage (V) Raw invalid=2047; numeric DBC decoders may still scale it: check raw before use.";
 CM_ BO_ 1483 "Observed OBD 6/14 HS1. CAN ID 0x5CB; ID_DLC_match. PSA-RE name: CMF_SUPERVISION. Network supervision: transmission quality counters and fault presence of the sending ECU Source: https://github.com/prototux/PSA-RE/blob/67f7581e7622410efdbb29c7eda3b86982b9b450/buses/AEE2010.full/HS.HS1/5CB.yml. Database sender alternatives: CVM. ECU labels are database claims; forwarding/physical transmitter not independently identified. All fitting source fields retained, including default/unavailable-only candidates. See audit/source JSON for exclusions and unresolved alternatives.";
 CM_ SG_ 1483 Unused1 "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 8.3-8.0. ";

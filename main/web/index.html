@@ -18,7 +18,7 @@ button{cursor:pointer;background:#284454;color:inherit}button.primary{background
 .tabs button{white-space:nowrap;background:transparent;border-color:transparent;color:#aebfce}
 .tabs button[aria-selected=true]{background:#284454;border-color:#526878;color:#e3ecf3}
 button:focus-visible,input:focus-visible,[role=tabpanel]:focus-visible{outline:2px solid #79cfc1;outline-offset:3px}
-#panel-home,#panel-wifi,#panel-ota,#panel-ha{max-width:780px}
+#panel-home,#panel-wifi,#panel-ota,#panel-ha,#panel-elm{max-width:780px}
 #ap-qr{width:256px;max-width:100%;background:#fff;border-radius:10px;overflow:hidden;margin:12px 0}
 #ap-qr svg{display:block;width:100%;height:auto}
 #panel-ha input[type=text],#panel-ha input[type=password]{width:min(100%,420px);box-sizing:border-box}
@@ -45,6 +45,7 @@ th{background:#233543}code{white-space:nowrap}.muted{color:#aebfce;font-size:.88
 <button id="tab-wifi" type="button" role="tab" aria-controls="panel-wifi" aria-selected="false" tabindex="-1">Wi-Fi setup</button>
 <button id="tab-ha" type="button" role="tab" aria-controls="panel-ha" aria-selected="false" tabindex="-1">Home Assistant</button>
 <button id="tab-low-power" type="button" role="tab" aria-controls="panel-low-power" aria-selected="false" tabindex="-1">Low power</button>
+<button id="tab-elm" type="button" role="tab" aria-controls="panel-elm" aria-selected="false" tabindex="-1">ELM327</button>
 <button id="tab-ota" type="button" role="tab" aria-controls="panel-ota" aria-selected="false" tabindex="-1">OTA</button>
 <button id="tab-log" type="button" role="tab" aria-controls="panel-log" aria-selected="false" tabindex="-1">Log</button>
 <button id="tab-tasks" type="button" role="tab" aria-controls="panel-tasks" aria-selected="false" tabindex="-1">Tasks</button>
@@ -80,6 +81,26 @@ th{background:#233543}code{white-space:nowrap}.muted{color:#aebfce;font-size:.88
 <p id="charge-plan-status" role="status"></p>
 <div class="actions"><button id="charge-plan-save" type="button" disabled>Save</button><button id="charge-plan-reload" type="button">Reload settings</button></div>
 <p id="charge-plan-message" role="status" aria-live="polite"></p>
+</section>
+</div>
+<div id="panel-elm" role="tabpanel" aria-labelledby="tab-elm" tabindex="0" hidden>
+<section><h2>ELM327 Bluetooth adapter</h2>
+<p>Select a nearby BLE adapter or enter its address. Supports the FFF0 ELM profile without a PIN. Saving an adapter enables a short passive OBD snapshot after each vehicle refresh.</p>
+<div class="actions"><button id="elm-scan" type="button">Find adapters</button><button id="elm-reload" type="button">Reload</button></div>
+<div id="elm-devices" aria-live="polite"></div>
+<p><label for="elm-address">Adapter address</label><br><input id="elm-address" type="text" maxlength="17" placeholder="AA:BB:CC:DD:EE:FF" autocomplete="off" autocapitalize="characters" spellcheck="false"></p>
+<p><label for="elm-type">Address type</label><br><select id="elm-type"><option value="public">Public</option><option value="random">Random</option></select></p>
+<button id="elm-save" type="button" disabled>Save adapter</button>
+<p id="elm-message" role="status" aria-live="polite"></p>
+<details><summary>Diagnostic details</summary><pre id="elm-diagnostics"></pre></details>
+</section>
+<section><h2>UDS request</h2>
+<p>Switch the vehicle on before reading. The test connects to the saved adapter and reads the traction battery minimum temperature once. It does not automatically wake the vehicle or retry.</p>
+<button id="elm-test" type="button" disabled>Read battery temperature</button>
+<p id="elm-temperature"></p>
+<h3>Operation status</h3>
+<p id="elm-status" role="status" aria-live="polite">Loading.</p>
+<p class="muted">Bluetooth disconnects and switches off after each scan, test or snapshot. Disconnect other OBD apps before testing.</p>
 </section>
 </div>
 <div id="panel-low-power" role="tabpanel" aria-labelledby="tab-low-power" tabindex="0" hidden>
@@ -212,7 +233,7 @@ function renderApQr(){
 <script>
 'use strict';
 const byId=id=>document.getElementById(id);
-const tabNames=['home','varstore','wifi','ha','low-power','ota','log','tasks'];
+const tabNames=['home','varstore','wifi','ha','low-power','elm','ota','log','tasks'];
 const tabListeners=[];
 function onTabChange(listener){tabListeners.push(listener);}
 function selectTab(name,remember=true){
@@ -382,7 +403,12 @@ const byId=id=>document.getElementById('log-'+id);
 const visible=()=>!document.getElementById('panel-log').hidden;
 let boot=null,cursor=0,latest=0,lost=0,reading=false,lines=[],characters=0,previousLoadedBoot=null;
 function append(text){
-  const clean=text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'');
+  const clean=text.replace(/\x1b\[[0-?]*[ -/]*[@-~]/g,'').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'')
+    .replace(/^([VDIWE]) \((\d+)\)(?= )/gm,(_match,level,value)=>{
+      const ms=Number(value);
+      if(!Number.isSafeInteger(ms))return _match;
+      return level+' ('+String(Math.floor(ms/3600000)).padStart(2,'0')+':'+String(Math.floor(ms/60000)%60).padStart(2,'0')+':'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'.'+String(ms%1000).padStart(3,'0')+')';
+    });
   lines.push(clean);characters+=clean.length;
   while(lines.length>512||characters>65536)characters-=lines.shift().length;
 }
@@ -715,5 +741,66 @@ el('save').onclick=async()=>{
 onTabChange(tab=>{if(tab==='home')load();});
 setInterval(()=>{if(document.getElementById('panel-home').hidden===false)load();},2000);
 if(document.getElementById('panel-home').hidden===false)load();
+})();
+</script>
+<script>
+// ELM327 manual BLE test. Viewing/polling this tab is passive.
+(()=>{
+'use strict';
+const el=name=>document.getElementById('elm-'+name);
+let current={},dirty=false,reading=false,sending=false;
+const states=['Idle','Starting Bluetooth','Finding adapters','Connecting','Reading adapter services','Initializing ELM327','Reading data','Stopping Bluetooth','Complete','Failed'];
+const results=['No test yet','In progress','Success','No matching ECU reply. Switch the vehicle on and try again.','Timed out. Check adapter range and vehicle state.','Bluetooth connection failed. Disconnect other OBD apps and try again.','The adapter does not offer the supported FFF0/FFF2/FFF1 profile.','The adapter rejected an AT command.','The ECU refused the request.','Invalid adapter or ECU response; the previous temperature was kept. See the gateway log for details.','Receive buffer overflow. See the gateway log for the affected buffer.','This adapter requires Bluetooth security; PIN pairing is not supported by this test.','Not enough memory to start Bluetooth.'];
+const nrcs={0x11:'Service not supported',0x12:'Subfunction not supported',0x13:'Invalid request format',0x21:'ECU busy',0x22:'Conditions not correct',0x31:'Parameter not supported',0x33:'Security access denied',0x78:'ECU response pending; no final response received'};
+const adapterErrors=['','CAN ERROR: the adapter could not communicate on HSCAN. Check that the vehicle is in READY.','BUS BUSY: the diagnostic bus is busy.','BUFFER FULL: the adapter receive buffer overflowed.','STOPPED: the adapter request was interrupted. Disconnect other OBD apps.','UNABLE TO CONNECT: the adapter could not connect to the vehicle.','The adapter does not support this AT command.','DATA ERROR: the adapter received invalid data.','BUS ERROR: the adapter reported a CAN bus error.'];
+function controls(){
+  const busy=sending||!!current.busy||!!current.stack_active;
+  el('scan').disabled=busy;el('test').disabled=busy||dirty||!current.address;
+  el('save').disabled=busy||!dirty;el('address').disabled=busy;el('type').disabled=busy;
+}
+function render(s){
+  current=s;
+  if(!dirty){el('address').value=s.address||'';el('type').value=s.address_type||'public';}
+  let status=states[s.state]||'Unknown state';
+  if(!s.busy)status+=' · '+(results[s.result]||'Unknown result');
+  if(s.operation===4&&s.result===3&&!s.busy)status='Complete - no usable OBD data received.';
+  if(s.adapter_error)status+=' · '+(adapterErrors[s.adapter_error]||'Adapter communication error');
+  if(s.nrc)status+=' · '+(nrcs[s.nrc]||'Negative response')+' (0x'+Number(s.nrc).toString(16).toUpperCase().padStart(2,'0')+')';
+  el('status').textContent=status;
+  el('temperature').textContent=Number.isFinite(s.temperature_mc)?'Last reading: '+(s.temperature_mc/1000).toFixed(1)+' °C'+(Number.isFinite(s.temperature_age_ms)?' · '+Math.floor(s.temperature_age_ms/1000)+' s ago':''):'No battery temperature received yet.';
+  el('diagnostics').textContent='HSCAN 500 kbit/s · TX 6B4 / RX 694 · DID D87D\nRequest '+(s.request||0)+' / completed '+(s.completed||0)+'\nELM identified: '+(s.identified?'yes':'no')+' · commands: '+(s.tx_count||0)+' · RX bytes: '+(s.rx_bytes||0)+'\nBluetooth allocated: '+(s.stack_active?'yes':'no')+' · error: '+(s.last_error||0);
+  el('diagnostics').textContent+='\nSnapshot: 10 exact HSCAN filters · '+(s.hscan_silent_mode===1?'ATCSM1 accepted':s.hscan_silent_mode===2?'CSM unsupported; standard ATMA default':'monitor mode not checked');
+  el('diagnostics').textContent+='\nLast snapshot: '+(s.snapshot_received||0)+'/10 usable IDs, '+((s.snapshot_duration_ms||0)/1000).toFixed(1)+' s';
+  const devices=el('devices');devices.replaceChildren();
+  for(const adapter of s.scan||[]){
+    const button=document.createElement('button');button.type='button';button.disabled=!!s.busy||!!s.stack_active;
+    button.textContent=adapter.address+' · '+adapter.address_type+' · '+adapter.rssi+' dBm';
+    button.onclick=()=>{el('address').value=adapter.address;el('type').value=adapter.address_type;dirty=true;controls();el('message').textContent='Adapter selected. Save it before testing.';};
+    devices.append(button);
+  }
+  controls();
+}
+async function read(){
+  if(reading||sending)return;reading=true;
+  try{const r=await fetch('/api/elm',{cache:'no-store'});if(!r.ok)throw Error(await r.text());render(await r.json());}
+  catch(error){el('message').textContent=error.message;}finally{reading=false;controls();}
+}
+async function send(body){
+  if(sending)return;sending=true;controls();el('message').textContent='';
+  try{const r=await fetch('/api/elm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)throw Error(await r.text());if(body.action==='save')dirty=false;render(await r.json());if(body.action==='save')el('message').textContent='Adapter saved.';}
+  catch(error){el('message').textContent=error.message;}finally{sending=false;controls();}
+}
+el('address').oninput=el('type').onchange=()=>{dirty=true;controls();};
+el('save').onclick=()=>{
+  const address=el('address').value.trim().toUpperCase();
+  if(!/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(address)||address==='00:00:00:00:00:00'||address==='FF:FF:FF:FF:FF:FF'){el('message').textContent='Enter an address such as AA:BB:CC:DD:EE:FF.';return;}
+  return send({action:'save',rev:current.rev,address,address_type:el('type').value});
+};
+el('scan').onclick=()=>send({action:'scan'});
+el('test').onclick=()=>send({action:'read_temperature'});
+el('reload').onclick=()=>{dirty=false;return read();};
+onTabChange(tab=>{if(tab==='elm')read();});
+setInterval(()=>{if(!document.getElementById('panel-elm').hidden)read();},1000);
+if(!document.getElementById('panel-elm').hidden)read();
 })();
 </script>

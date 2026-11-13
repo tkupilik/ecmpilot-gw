@@ -10686,19 +10686,10 @@
   {
     "id_hex": "5C3",
     "source_signal": "",
-    "dbc_signal": "RawBits11_15",
-    "status": "raw_coverage",
-    "reason": "",
-    "bits": "2.4-2.0",
-    "mux": {}
-  },
-  {
-    "id_hex": "5C3",
-    "source_signal": "",
-    "dbc_signal": "RawBits16_21",
-    "status": "raw_coverage",
-    "reason": "",
-    "bits": "3.7-3.2",
+    "dbc_signal": "BatteryCurrentCandidate",
+    "status": "capture_current_candidate",
+    "reason": "Local hscan_topeni_chlazeni.csv analysis: unsigned Motorola 12|11, 0.1 A/raw, offset zero; probable HV battery current. Direction, sign encoding and unavailable values are unverified; not a validated bidirectional current or power measurement.",
+    "bits": "2.4-3.2",
     "mux": {}
   },
   {

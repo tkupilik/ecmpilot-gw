@@ -12,6 +12,7 @@
 #include "charge_schedule.h"
 #include "ha_settings.h"
 #include "ha_bridge.h"
+#include "elm327.h"
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
@@ -154,6 +155,46 @@ static int32_t power_value(size_t id)
 static esp_err_t auto_refresh_get(httpd_req_t *r)
 {
     return json_response(r, gw_auto_refresh_json());
+}
+
+static esp_err_t elm_get(httpd_req_t *r)
+{
+    // Reading this endpoint never enables Bluetooth or sends a vehicle request.
+    return json_response(r, gw_elm_json());
+}
+
+static esp_err_t elm_post(httpd_req_t *r)
+{
+    if (!same_origin(r)) return fail(r, "403 Forbidden", "Origin rejected");
+    if (r->content_len <= 0 || r->content_len > 256)
+        return fail(r, "400 Bad Request", "Invalid ELM327 request size");
+    char body[257]; size_t received = 0;
+    while (received < (size_t)r->content_len) {
+        int n = httpd_req_recv(r, body + received, r->content_len - received);
+        if (n <= 0) return fail(r, "408 Request Timeout", "ELM327 request interrupted");
+        received += n;
+    }
+    body[received] = 0;
+    cJSON *json = cJSON_ParseWithLengthOpts(body, received + 1, NULL, true);
+    const cJSON *action = cJSON_GetObjectItemCaseSensitive(json, "action");
+    const char *reason = "invalid_elm_action";
+    esp_err_t error = ESP_ERR_INVALID_ARG;
+    bool asynchronous = false;
+    if (cJSON_IsObject(json) && cJSON_IsString(action)) {
+        if (!strcmp(action->valuestring, "save")) error = gw_elm_save(json, &reason);
+        else if (!strcmp(action->valuestring, "scan") || !strcmp(action->valuestring, "read_temperature") || !strcmp(action->valuestring, "listen_hscan") || !strcmp(action->valuestring, "snapshot")) {
+            asynchronous = true;
+            reason = "ELM busy, adapter not selected, or gateway is stopping";
+            error = gw_elm_request(!strcmp(action->valuestring, "scan") ? GW_ELM_SCAN :
+                !strcmp(action->valuestring, "listen_hscan") ? GW_ELM_LISTEN_HSCAN :
+                !strcmp(action->valuestring, "snapshot") ? GW_ELM_SNAPSHOT : GW_ELM_READ_TEMPERATURE);
+        }
+    }
+    cJSON_Delete(json);
+    if (error != ESP_OK) return fail(r, error == ESP_ERR_INVALID_ARG ? "400 Bad Request" :
+        error == ESP_ERR_INVALID_STATE ? "409 Conflict" : "500 Internal Server Error", reason);
+    if (asynchronous) httpd_resp_set_status(r, "202 Accepted");
+    return elm_get(r);
 }
 
 static esp_err_t low_power_get(httpd_req_t *r)
@@ -604,6 +645,11 @@ static esp_err_t ota_upload(httpd_req_t *r)
 
 static esp_err_t ota_post(httpd_req_t *r)
 {
+    // The low-memory BLE controller runs from flash. Finish its manual operation
+    // before erasing an OTA slot; the inactive radio needs no flash-suspend mode.
+    if (power_value(GW_VAR_ELM_STACK_ACTIVE) ||
+        power_value(GW_VAR_REQUEST_ELM_GENERATION) != power_value(GW_VAR_ELM_COMPLETED))
+        return fail(r, "409 Conflict", "Wait for the ELM327 operation to finish before OTA");
     varstore_write(GW_VAR_OTA_ACTIVE, 1);
     esp_err_t error = ota_upload(r);
     varstore_write(GW_VAR_OTA_ACTIVE, 0);
@@ -621,7 +667,7 @@ esp_err_t gw_web_start(void)
     // GVRET listener+client, UDP, MQTT, DNS and transient/rejected connections.
     config.max_open_sockets = WEB_MAX_CLIENTS;
     config.lru_purge_enable = true;
-    config.max_uri_handlers = 22;
+    config.max_uri_handlers = 24;
     esp_err_t err = httpd_start(&server, &config);
     if (err != ESP_OK) return err;
     const httpd_uri_t routes[] = {
@@ -637,6 +683,8 @@ esp_err_t gw_web_start(void)
         {.uri="/api/charge-schedule", .method=HTTP_POST, .handler=charge_schedule_post},
         {.uri="/api/low-power", .method=HTTP_GET, .handler=low_power_get},
         {.uri="/api/low-power", .method=HTTP_POST, .handler=low_power_post},
+        {.uri="/api/elm", .method=HTTP_GET, .handler=elm_get},
+        {.uri="/api/elm", .method=HTTP_POST, .handler=elm_post},
         {.uri="/api/ha", .method=HTTP_GET, .handler=ha_get},
         {.uri="/api/ha", .method=HTTP_POST, .handler=ha_post},
         {.uri="/api/wifi", .method=HTTP_GET, .handler=wifi_get},

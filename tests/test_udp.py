@@ -19,6 +19,7 @@ class Codec:
     def __init__(self, library='udp-test.dll'):
         self.lib = c.CDLL(str(ROOT / 'build-host-tests' / library))
         self.lib.varstore_count.restype = c.c_size_t
+        self.lib.gw_process_data_manual.restype = c.c_bool
         self.lib.varstore_definition.argtypes = [c.c_size_t]
         self.lib.varstore_definition.restype = c.POINTER(Definition)
         self.lib.gw_test_set_time.argtypes = [c.c_uint64]
@@ -239,13 +240,13 @@ class UdpProtocolTests(unittest.TestCase):
 
     def test_capacity_does_not_evict_unexpired_commands(self):
         self.g.bench()
-        for rev in range(256):
+        for rev in range(64):
             req = self.g.request(args={'enabled': False}, rev=rev)
             self.assertEqual('accepted', self.g.call(req)['command']['phase'])
             self.g.advance(1)
-        req = self.g.request(args={'enabled': False}, rev=256)
+        req = self.g.request(args={'enabled': False}, rev=64)
         self.assertEqual('busy', self.g.call(req)['command']['error'])
-        self.assertEqual(256, self.g.read('udp.command_count'))
+        self.assertEqual(64, self.g.read('udp.command_count'))
 
     def test_maximal_snapshot_fits_and_emit_android_fixtures(self):
         self.g.bench()

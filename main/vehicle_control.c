@@ -168,6 +168,10 @@ static void diagnostics(void)
 static void finish(int result)
 {
     c.result = result; c.active = false; c.tmr = 0;
+    // One OBD event per completed refresh sequence, never per CAN retry or UDP
+    // retransmission. BLE runs independently; it cannot change this result.
+    if (c.kind == GW_CONTROL_REFRESH && c.refresh_at)
+        varstore_write(GW_VAR_ELM_SNAPSHOT_REQUESTED, next(rx_sequence(GW_VAR_ELM_SNAPSHOT_REQUESTED)));
     if (c.scheduled) gw_charge_schedule_completed(c.kind == GW_CONTROL_DEFERRED,result,c.schedule_mode_sent);
     else if (c.limited) {
         limiter.seen_soc = rx_sequence(GW_VAR_SOC_RX_GENERATION);
@@ -730,6 +734,7 @@ void gw_vehicle_control_init(void)
     memset(&automatic, 0, sizeof(automatic)); PT_INIT(&automatic.pt);
     memset(&limiter, 0, sizeof(limiter)); PT_INIT(&limiter.pt);
     tx_generation = wake_requests = background_correlation = 0; last_tick = clock_ms();
+    varstore_write(GW_VAR_ELM_SNAPSHOT_REQUESTED, 0);
     varstore_write(GW_VAR_CONTROL_TX_GENERATION, 0);
     varstore_write(GW_VAR_CONTROL_TX_PENDING, 0);
     varstore_write(GW_VAR_UDP_WAKE_REQUEST_COUNT, 0);

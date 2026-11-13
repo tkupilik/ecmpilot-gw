@@ -1,6 +1,6 @@
 # Gateway documentation
 
-Current state: **2026-11-11**. Start with the
+Current state: **2026-11-13**. Start with the
 [project README](../README.md) for hardware, build and first connection.
 
 ## Vehicle and CAN
@@ -26,7 +26,10 @@ Current state: **2026-11-11**. Start with the
 | [Vehicle details](vehicle-details.md) | Doors, locks, trips and consumption |
 | [Phone UDP](udp.md) / [correlation](udp-correlation.md) | Protocol and duplicate suppression |
 | [Local discovery](discovery.md) | mDNS on station Wi-Fi and setup AP; phone fallback and isolation limits |
+| [ELM327 BLE](elm327.md) | Saved BLE adapter, refresh-triggered snapshots and manual UDS testing |
 | [Home Assistant](ha.md) / [HA commands](home-assistant/commands.md) | MQTT observations, explicit refresh requests and results |
+| [MQTT memory](mqtt-memory.md) | Fixed JSON/outbox storage, remaining SDK allocation and RAM checks |
+| [OBD sampling](obd-sampling-plan.md) | Implemented refresh-triggered exact-ID HSCAN sampling, source rules and HA fields |
 | [SavvyCAN](gvret.md) | TCP 23, raw RX/local TX export, queue diagnostics |
 | [Reset diagnostics](reset-diagnostics.md) / [network sockets](network-sockets.md) | Retained logs, reset causes and connection budget |
 | [Testing](testing.md) | Current reproducible checks, without old test-run diaries |
@@ -46,3 +49,8 @@ runs, not a claim that the present firmware has been tested in every condition.
 
 Superseded wake experiments, LCD-port diaries and cumulative verification notes
 have been removed from the working documentation; their history remains in Git.
+
+The web log and its text download format ESP elapsed timestamps as `hh:mm:ss.mmm`
+(hours, minutes, seconds, milliseconds). Hours do not wrap at midnight. Retained
+previous-boot records keep their own elapsed times; these are not wall-clock
+or vehicle-clock timestamps. Raw API/serial log text remains unchanged.

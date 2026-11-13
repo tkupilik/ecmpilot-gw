@@ -8,3 +8,5 @@ INFO-DIV export modifications: all source IDs on LS.INFO-DIV with architecture i
 2026-10-31: separate owner-validation overlay promotes speed, gear, parking-brake, consumed BSI_SlowData2 fields and MaintenanceStatusEv named fields at observed operating points. Other meanings remain qualified; no source bit layouts are changed.
 
 2026-10-31 EV review:161 and3F0 exported as Unknown raw bytes for this vehicle; all original fields preserved in source metadata/audit.350 display title clarified to FrontClimateStatus. No unsupported electric units inferred.
+
+2026-11-13 HS1 local capture overlay: 0x5C3 BatteryCurrentCandidate replaces raw bits between voltage and SOC (unsigned Motorola 12|11, factor 0.1 A). Probable HV battery current; physical meaning, direction/sign and unavailable codes remain unverified. This hypothesis is separate from the original PSA-RE definitions preserved in source JSON.

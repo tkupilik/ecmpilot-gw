@@ -1,6 +1,6 @@
 # Home Assistant vehicle card
 
-[`vehicle-card.yaml`](vehicle-card.yaml) contains **one card** for the dashboard editor. It shows SOC, estimated range, ambient temperature, 12 V battery SOC, preconditioning, charging and locks. The header shows gateway availability, the reported BSI state and SOC observation age. The card is read-only, with no links or tap actions.
+[`vehicle-card.yaml`](vehicle-card.yaml) contains **one card** for the dashboard editor. It shows SOC, estimated range, average battery temperature above ambient temperature, 12 V battery SOC, preconditioning, charging and locks. Temperatures use one decimal place. The header shows gateway availability, the reported BSI state and SOC observation age. The card is read-only, with no links or tap actions.
 
 ## Installation
 
@@ -20,6 +20,7 @@ The SOC entity `sensor.ecmpilot_gateway_battery_state_of_charge` was validated i
 | --- | --- |
 | SOC | `sensor.ecmpilot_gateway_battery_state_of_charge` |
 | Estimated range | `sensor.ecmpilot_gateway_estimated_range` |
+| Average battery temperature | `sensor.ecmpilot_gateway_battery_average_temperature` |
 | Ambient temperature | `sensor.ecmpilot_gateway_outside_temperature` |
 | 12 V SOC | `sensor.ecmpilot_gateway_12v_battery_state_of_charge` |
 | BSI | `sensor.ecmpilot_gateway_bsi_state` |
@@ -33,6 +34,11 @@ The SOC entity `sensor.ecmpilot_gateway_battery_state_of_charge` was validated i
 | Gateway availability (local setting) | `binary_sensor.ecmpilot_gateway_charge_limit_enabled` |
 
 ## Observation ages and colours
+
+The battery row uses `obd_battery_average_c` and its own age, independently of
+ambient temperature and SOC. The template also accepts the original
+`sensor.ecmpilot_gateway_battery_average_temperature_candidate` entity ID, so an
+existing installation can keep that ID after the discovery label is updated.
 
 Each reading uses its own age from the **`age_s` map on the single Battery data age diagnostic sensor**, rather than the time of the last value change in HA. GW publishes a snapshot every second if it received BSI message 036 within the last two seconds, or once per minute while the bus is silent. Actual reception determines this cadence, regardless of the power-mode value, value changes or Force. HA creates `received_at` when it receives the snapshot; the card adds elapsed time locally. Fresh BSI data does not renew SOC or other readings. No synchronized GW clock is needed. Values older than five minutes remain visible in grey. An unavailable MQTT entity shows a dash; the card does not maintain its own persistent cache for a disconnected gateway.
 

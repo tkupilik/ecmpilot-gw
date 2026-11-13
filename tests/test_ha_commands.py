@@ -1,3 +1,4 @@
+from ha_json import HaJson
 """MQTT request adapter through the real shared command cache and CAN controller."""
 import ctypes as c
 from datetime import datetime, timezone
@@ -169,16 +170,9 @@ class HaCommandTests(unittest.TestCase):
         self.lib.gw_ha_entity_count.restype = c.c_size_t
         self.lib.gw_ha_entity_key.argtypes = [c.c_size_t]
         self.lib.gw_ha_entity_key.restype = c.c_char_p
-        self.lib.gw_ha_discovery_json.argtypes = [c.c_size_t] + [c.c_char_p] * 5 + [c.c_uint]
-        self.lib.gw_ha_discovery_json.restype = c.c_void_p
-        self.lib.cJSON_free.argtypes = [c.c_void_p]
         i = next(i for i in range(self.lib.gw_ha_entity_count())
                  if self.lib.gw_ha_entity_key(i) == b'vehicle_refresh')
-        ptr = self.lib.gw_ha_discovery_json(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 18)
-        try:
-            config = json.loads(c.string_at(ptr))
-        finally:
-            self.lib.cJSON_free(ptr)
+        config = json.loads(HaJson(self.lib).discovery(i, b'gw_test', b'gw/state', b'gw/status', b'0.5.0', b'1234', 18))
         self.assertEqual('gw/command/request', config['command_topic'])
         self.assertFalse(config['retain'])
         env = ImmutableSandboxedEnvironment(undefined=StrictUndefined)

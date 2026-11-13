@@ -5,7 +5,8 @@
 #include "ha_settings.h"
 #include "ha_telemetry.h"
 #include "udp_protocol.h"
-#include "cJSON.h"
+#include "json_writer.h"
+#include "mqtt_fixed_outbox.h"
 #include "esp_app_desc.h"
 #include "esp_log.h"
 #include "esp_mac.h"
@@ -26,6 +27,8 @@ static esp_mqtt_client_handle_t client;
 static atomic_bool connected, restart_discovery;
 static atomic_int last_error;
 static TaskHandle_t publisher_task;
+// Owned exclusively by haPub; ESP-MQTT copies a publication into its fixed outbox.
+static char json_payload[GW_HA_JSON_CAPACITY], last_state[GW_HA_STATE_CAPACITY];
 static char node[40], serial[13], state_topic[160], status_topic[160];
 static char diagnostics_topic[176];
 static char command_topic[176], response_topic[176], command_info_topic[176];
@@ -125,7 +128,11 @@ static esp_err_t start_client(const gw_ha_settings_t *s)
     .task.priority = 3,
     .task.stack_size = 6144,
     .buffer.size = 1024,
-    .outbox.limit = 8192,
+    // IDF 5.3 leaves fragment length set when enqueue fails on a full outbox.
+    // A subsequent CONNECT then advertises that stale length and the broker
+    // waits forever for missing bytes. Encode our bounded packets whole.
+    .buffer.out_size = GW_MQTT_OUTPUT_BYTES,
+    .outbox.limit = GW_MQTT_OUTBOX_BYTES,
   };
   client = esp_mqtt_client_init(&cfg);
   if (!client) return ESP_ERR_NO_MEM;
@@ -133,6 +140,18 @@ static esp_err_t start_client(const gw_ha_settings_t *s)
   if (err == ESP_OK) err = esp_mqtt_client_start(client);
   if (err != ESP_OK) { esp_mqtt_client_destroy(client); client = NULL; }
   return err;
+}
+
+static int enqueue(esp_mqtt_client_handle_t handle, const char *topic,
+                   const char *payload, int length, int qos, int retain, bool store)
+{
+  if (length < 0 || !topic) return -1;
+  size_t bytes = length ? (size_t)length : payload ? strlen(payload) : 0;
+  if (!gw_mqtt_publication_fits(strlen(topic),bytes,qos)) {
+    ESP_LOGE("ha","MQTT publication exceeds fixed packet capacity");
+    return -1;
+  }
+  return esp_mqtt_client_enqueue(handle,topic,payload,(int)bytes,qos,retain,store);
 }
 
 static void publisher(void *arg)
@@ -144,12 +163,15 @@ static void publisher(void *arg)
   uint64_t next_state = 0;
   uint64_t next_heartbeat = 0, diagnostics_at = 0, diagnostics_retry = 0;
   bool diagnostics_sent = false;
-  char *last_state = NULL;
+  bool have_last_state = false;
   gw_ha_settings_t settings;
   uint32_t applied = 0;
   uint64_t retry_at = 0;
+  bool waiting_for_ip = false;
   for (;;) {
     gw_ha_settings_get(&settings);
+    gw_network_status_t network;
+    gw_network_status(&network);
     uint64_t now = (uint64_t)esp_timer_get_time() / 1000;
     if (settings.revision != applied) {
       // Only this CPU0 task owns the client lifecycle, never the HTTP handler.
@@ -160,12 +182,19 @@ static void publisher(void *arg)
         esp_mqtt_client_destroy(client); client = NULL;
       }
       atomic_store(&connected, false);
-      cJSON_free(last_state); last_state = NULL;
+      have_last_state = false;
       atomic_store(&last_error, ESP_OK);
       applied = settings.revision; retry_at = 0;
       ESP_LOGI("ha", "MQTT configuration applied: %s", settings.enabled ? "enabled" : "disabled");
     }
-    if (settings.enabled && !client && now >= retry_at) {
+    // Station association alone does not provide DNS/routing. network.connected
+    // is committed only after GOT_IP; do not spend the SDK reconnect backoff
+    // on the expected DHCP wait at boot. Polling starts within 100 ms of IP.
+    if (settings.enabled && !client && !network.connected) {
+      if (!waiting_for_ip) ESP_LOGI("ha","MQTT waiting for station IP");
+      waiting_for_ip = true;
+    } else waiting_for_ip = false;
+    if (settings.enabled && network.connected && !client && now >= retry_at) {
       esp_err_t err = start_client(&settings);
       atomic_store(&last_error, err);
       if (err != ESP_OK) ESP_LOGW("ha", "MQTT start: %s", esp_err_to_name(err));
@@ -176,33 +205,36 @@ static void publisher(void *arg)
         discovery = retired = 0; announced = cleared_state = false; next_state = 0;
         command_info_sent = false;
         next_heartbeat = diagnostics_retry = 0; diagnostics_sent = false;
-        cJSON_free(last_state); last_state = NULL;
+        have_last_state = false;
       }
       if (!command_info_sent) {
-        char payload[320];
-        snprintf(payload, sizeof(payload),
-            "{\"v\":1,\"boot\":\"%s\",\"operations\":[\"vehicle.refresh\",\"command.get\"],\"request_topic\":\"%s\"}",
-            gw_udp_protocol_boot_id(), command_topic);
-        command_info_sent = esp_mqtt_client_enqueue(client, command_info_topic, payload, 0, 1, 1, true) >= 0;
+        gw_json_writer_t w;
+        gw_json_init(&w, json_payload, sizeof(json_payload));
+        gw_json_raw(&w, "{");
+        gw_json_integer_field(&w, "v", 1);
+        gw_json_string_field(&w, "boot", gw_udp_protocol_boot_id());
+        gw_json_key(&w, "operations"); gw_json_raw(&w, "[\"vehicle.refresh\",\"command.get\"]");
+        gw_json_string_field(&w, "request_topic", command_topic); gw_json_raw(&w, "}");
+        size_t length = gw_json_finish(&w);
+        command_info_sent = length && enqueue(client, command_info_topic, json_payload, (int)length, 1, 1, true) >= 0;
       }
       ha_response_t response;
       if (xQueuePeek(atomic_load(&response_queue), &response, 0) == pdPASS &&
-          esp_mqtt_client_enqueue(client, response_topic, response.payload, 0, 1, 0, true) >= 0)
+          enqueue(client, response_topic, response.payload, 0, 1, 0, true) >= 0)
         xQueueReceive(atomic_load(&response_queue), &response, 0);
       if (!cleared_state) {
         // An empty retained deletion is also delivered to every existing HA
         // subscriber and breaks legacy JSON templates. Retain null values
         // instead: a later HA subscription cannot restore stale vehicle data.
-        char *payload = gw_ha_unavailable_json();
-        cleared_state = payload && esp_mqtt_client_enqueue(client, state_topic, payload, 0, 1, 1, true) >= 0;
-        cJSON_free(payload);
+        size_t length = gw_ha_unavailable_json(json_payload, sizeof(json_payload));
+        cleared_state = length && enqueue(client, state_topic, json_payload, (int)length, 1, 1, true) >= 0;
       }
       if (cleared_state && retired < gw_ha_retired_count()) {
         // One tombstone per tick; retry the same topic if the outbox is full.
         char topic[192];
         snprintf(topic, sizeof(topic), "homeassistant/%s/%s/%s/config",
                  gw_ha_retired_component(retired), node, gw_ha_retired_key(retired));
-        if (esp_mqtt_client_enqueue(client, topic, "", 0, 1, 1, true) >= 0) ++retired;
+        if (enqueue(client, topic, "", 0, 1, 1, true) >= 0) ++retired;
       }
       // One discovery entity per tick bounds transient RAM/outbox use on this
       // no-PSRAM board. A full outbox retries this entity, preserving progress.
@@ -210,15 +242,14 @@ static void publisher(void *arg)
         char topic[192];
         snprintf(topic, sizeof(topic), "homeassistant/%s/%s/%s/config",
                  gw_ha_entity_component(discovery), node, gw_ha_entity_key(discovery));
-        char *payload = gw_ha_discovery_json(discovery, node, state_topic, status_topic,
+        size_t length = gw_ha_discovery_json(json_payload, sizeof(json_payload), discovery, node, state_topic, status_topic,
             esp_app_get_description()->version, serial, settings.period_s * 3 + 15);
-        if (payload) {
-          int result = esp_mqtt_client_enqueue(client, topic, payload, 0, 1, 1, true);
-          cJSON_free(payload);
+        if (length) {
+          int result = enqueue(client, topic, json_payload, (int)length, 1, 1, true);
           if (result >= 0) ++discovery;
         }
       } else if (cleared_state && retired == gw_ha_retired_count() && !announced) {
-        announced = esp_mqtt_client_enqueue(client, status_topic, "online", 0, 1, 1, true) >= 0;
+        announced = enqueue(client, status_topic, "online", 0, 1, 1, true) >= 0;
         // Deliver initial values after all discovery subscriptions exist.
         if (announced) {
           next_state = next_heartbeat = diagnostics_retry = 0;
@@ -226,28 +257,25 @@ static void publisher(void *arg)
         }
       }
       if (announced && now >= next_state) {
-        char *payload = gw_ha_state_json();
-        if (payload) {
-          // Publish changed values, plus an unchanged heartbeat for expiry and
-          // HA restarts. No advancing ages/attributes reach normal entities.
-          if (!last_state || strcmp(last_state, payload) || now >= next_heartbeat) {
-            // ESP-MQTT only queues QoS0 when store=true; retain stays false.
-            if (esp_mqtt_client_enqueue(client, state_topic, payload, 0, 0, 0, true) >= 0) {
-              cJSON_free(last_state); last_state = payload; payload = NULL;
+        size_t length = gw_ha_state_json(json_payload, sizeof(last_state));
+        if (length) {
+          // Cache only successful enqueues, without retaining heap-owned JSON.
+          if (!have_last_state || strcmp(last_state, json_payload) || now >= next_heartbeat) {
+            if (enqueue(client, state_topic, json_payload, (int)length, 0, 0, true) >= 0) {
+              memcpy(last_state, json_payload, length + 1);
+              have_last_state = true;
               unsigned heartbeat_s = settings.period_s > GW_HA_HEARTBEAT_PERIOD_S
                   ? settings.period_s : GW_HA_HEARTBEAT_PERIOD_S;
               next_heartbeat = now + heartbeat_s * 1000;
             }
           }
-          cJSON_free(payload);
         }
         next_state = now + settings.period_s * 1000;
       }
       if (announced && now >= diagnostics_retry &&
           gw_ha_diagnostics_due(now, diagnostics_at, diagnostics_sent)) {
-        char *payload = gw_ha_diagnostics_json();
-        bool queued = payload && esp_mqtt_client_enqueue(client, diagnostics_topic, payload, 0, 0, 0, true) >= 0;
-        cJSON_free(payload);
+        size_t length = gw_ha_diagnostics_json(json_payload, sizeof(json_payload));
+        bool queued = length && enqueue(client, diagnostics_topic, json_payload, (int)length, 0, 0, true) >= 0;
         if (queued) { diagnostics_at = now; diagnostics_sent = true; }
         // Bound both active traffic and outbox/allocation retries to 1 Hz.
         diagnostics_retry = now + GW_HA_DIAGNOSTICS_ACTIVE_PERIOD_S * 1000;
@@ -285,6 +313,8 @@ esp_err_t gw_ha_start(void)
   atomic_store(&request_queue, requests); atomic_store(&response_queue, replies);
   if (xTaskCreatePinnedToCore(publisher, "haPub", 6144, NULL, 1, &publisher_task, GW_NETWORK_CORE) != pdPASS)
     return ESP_ERR_NO_MEM;
+  ESP_LOGI("ha", "Fixed MQTT RAM: JSON=%u state=%u outbox=%u bytes including descriptors",
+      (unsigned)sizeof(json_payload), (unsigned)sizeof(last_state), (unsigned)gw_mqtt_outbox_reserved_bytes());
   ESP_LOGI("ha", "HA telemetry ready: %u entities, node=%s", (unsigned)gw_ha_entity_count(), node);
   return ESP_OK;
 }

@@ -4,9 +4,11 @@
 
 The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.waveshare.com/wiki/ESP32-S3-RS485-CAN)**: one CAN channel, RS485 and onboard power conversion. The installed prototype listens to **ENT INFO CAN at 125 kbit/s** near the BSI, using the black **IC91B** interconnection. Permanent power is taken from the adjacent yellow **IC95A** connector in the test installation.
 
-**Current firmware: 0.5.0 · ESP-IDF 5.3.2 · ESP32-S3.** The companion Android repository is **`ecmpilot`**. This is an independent research/development project; support for other vehicles is not established.
+**Current firmware: 0.6.0 · ESP-IDF 5.3.2 · ESP32-S3.** The companion Android repository is **`ecmpilot`**. This is an independent research/development project; support for other vehicles is not established.
 
 ## What the gateway provides
+
+- **ELM327 BLE:** optional `FFF0` OBD adapter selection from the web or phone, passive HSCAN snapshots after vehicle refreshes, and separate manual UDS testing. Ten exact-ID samples feed varstore, 27 HA observations and the phone's Vehicle details, with vehicle-validated labels and original ages. Bluetooth disconnects after each operation. See [ELM327](docs/elm327.md) and [the signal list](docs/obd-sampling-plan.md).
 
 - **Vehicle telemetry:** SOC/range, outside temperature, odometer, vehicle/BSI state, 12 V battery voltage/SOC, charging and preconditioning reports, door/lock states, trips and consumption fields where available.
 - **Explicit vehicle actions:** bounded wake/refresh, immediate/delayed charging, preconditioning Start/Stop and native weekly program editing. Opening the app and passive reads do not wake the vehicle.
@@ -83,7 +85,7 @@ Windows helpers:
 .\dev.ps1 monitor -Port COMx
 ```
 
-The helper discovers `C:\Espressif`; override `IDF_PATH` / `IDF_TOOLS_PATH` or pass its `-IdfPath` / `-ToolsPath` options. Select an explicit serial port. The default console uses native USB Serial/JTAG.
+The helper discovers `C:\Espressif`; override `IDF_PATH` / `IDF_TOOLS_PATH` or pass its `-IdfPath` / `-ToolsPath` options. Select an explicit serial port. Logs use native USB Serial/JTAG; the interactive console REPL is disabled in the installed build to save RAM.
 
 The first installation must flash the bootloader, partition table, OTA data and application. Subsequent web OTA uploads use **`build/ecmpilot_gw.bin`**. An application-only upload cannot replace an incompatible partition layout. Two application slots and bootloader rollback are enabled; recovery remains available over USB.
 
@@ -91,7 +93,7 @@ Choose bus profile/rate with `idf.py menuconfig` → **eCMPilot CAN receiver**. 
 
 ## Initial network setup
 
-The setup AP is **disabled by default**. Provision the first Wi-Fi profile over the serial console:
+The setup AP and interactive USB REPL are **disabled by default**. For a fresh board with no saved Wi-Fi profile, temporarily uncomment `gw_console_start()` in `main/main.cpp`, build/flash that provisioning image, then enter the following commands. Restore the disabled call and upload the normal image afterward; NVS settings survive the application update. An already provisioned gateway can use the web Wi-Fi setup directly.
 
 ```text
 wifi add "Your WiFi" "your-password"
@@ -145,6 +147,7 @@ charging and preconditioning frames, readbacks, timeouts and unresolved cloud be
 | [Automatic refresh](docs/auto-refresh.md) / [Charge limit](docs/charge-limit.md) | Persistent gateway automation |
 | [Off-peak charging](docs/off-peak-charging.md) | Weekly high-tariff pause periods, vehicle clock and persistent resume tracking |
 | [Local discovery](docs/discovery.md) | mDNS discovery on station Wi-Fi and setup AP |
+| [ELM327 BLE](docs/elm327.md) | Adapter selection, refresh-triggered OBD snapshots and manual UDS testing |
 | [Android UDP](docs/udp.md) / [correlation](docs/udp-correlation.md) | Local protocol and loss/retry handling |
 | [Home Assistant](docs/ha.md) | Broker setup, discovery, values and freshness |
 | [SavvyCAN](docs/gvret.md) | GVRET setup and local TX observation limits |

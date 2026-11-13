@@ -113,7 +113,8 @@ def make_signal(name, spec, confidence, mux_name=None, mux_ids=None, selector=Fa
     if isinstance(invalid, int):
         choices = dict(choices or {})
         choices[invalid] = 'Not_available'
-    comment = f"{confidence}. PSA-RE bits {spec['bits']}. {spec.get('comment', '')}"
+    provenance = spec.get('_provenance', 'PSA-RE')
+    comment = f"{confidence}. {provenance} bits {spec['bits']}. {spec.get('comment', '')}"
     if invalid is not None:
         comment += f' Raw invalid={invalid}; numeric DBC decoders may still scale it: check raw before use.'
     if 'default' in spec:
@@ -290,6 +291,19 @@ def build(captures, definitions):
                 reason = 'Upstream factor 11 produces indices outside a demonstrated 108-cell pack; retain raw factor 1 as candidate, physical ordering unverified.'
                 spec['comment'] = str(spec.get('comment', '')) + ' ' + reason
             add(name, spec, confidence(ident, name), source_name, status, reason)
+
+        if ident == 0x5C3 and length == 8:
+            # Local capture hypothesis replaces both raw gaps between voltage
+            # and SOC. Keep the original upstream definition in source JSON.
+            reason = ('Local hscan_topeni_chlazeni.csv analysis: unsigned Motorola '
+                      '12|11, 0.1 A/raw, offset zero; probable HV battery current. '
+                      'Direction, sign encoding and unavailable values are unverified; '
+                      'not a validated bidirectional current or power measurement.')
+            add('BatteryCurrentCandidate', {
+                'bits': '2.4-3.2', 'factor': 0.1, 'offset': 0, 'units': 'A',
+                'min': 0, 'max': 204.7, '_provenance': 'Local capture', 'comment': reason,
+            }, 'CAPTURE_CANDIDATE: probable HV battery current; not independently validated',
+                status='capture_current_candidate', reason=reason)
 
         if ident == 0x3F4:
             aliases['BATTERY_TEMP_PROBE_GROUP_ID'] = 'TemperatureGroup'
@@ -509,7 +523,7 @@ def main():
         'Derived definitions: prototux/PSA-RE, https://github.com/prototux/PSA-RE\n'
         f'Source revision: {COMMIT}\nLicense: Apache License 2.0 (LICENSE-PSA-RE.txt).\n'
         'Modified by eCMPilot: all observed HS1 messages; all fitting canonical source fields, ECU-first names, '
-        'raw coverage, documented payload-bound exclusions, corrected cell-index factor and logical temperature-slot multiplexing. '
+        'raw coverage, documented payload-bound exclusions, corrected cell-index factor, logical temperature-slot multiplexing and a local 0x5C3 current candidate. '
         'Unresolved source alternatives retained in source JSON and signal comments. No physical validation implied.\n'
         'Derived definitions are not relicensed under the firmware BSD license.\n',encoding='utf-8')
     print(json.dumps({k:v for k,v in validation.items() if k!='captures'},indent=2))

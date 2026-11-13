@@ -22,10 +22,12 @@ class Element {
 }
 
 async function page(hash='') {
-  const tabNames=['home','varstore','wifi','ha','low-power','ota','log','tasks'];
+  const tabNames=['home','varstore','wifi','ha','low-power','elm','ota','log','tasks'];
   const ids = Object.fromEntries([...['enabled','host','port','period','username','password','clear-password','save','reload','message','status'].map(name=>'ha-'+name),'can-wake-send','can-wake-status',...['auto','refresh','dump','summary','message','rows'].map(name=>'tasks-'+name),...['auto','follow','refresh','clear','download','message','output'].map(name=>'log-'+name),'status','hostname','ap-ssid','ap-enabled','ap-auto-off','ap-password','ap-password-show','refresh','profiles','add','save','firmware','upload','progress','message',...['filter','auto','refresh','dump','summary','message','signals','prev','page','next'].map(name=>'vars-'+name),...['status','message','normal','dfs','light','deep','refresh'].map(name=>'power-'+name),...tabNames.flatMap(name=>['tab-'+name,'panel-'+name])].map(id => [id, new Element()]));
   const requests = [], uploads = [];
+  for(const name of ['scan','reload','devices','address','type','save','test','message','status','temperature','diagnostics'])ids['elm-'+name]=new Element();
   let restart=false,apEnabled=false,apAutoOff=true;
+  let elm={rev:1,address:'',address_type:'public',state:0,result:0,busy:false,stack_active:0,scan:[{address:'00:10:CC:4F:36:03',address_type:'public',rssi:-68}],temperature_mc:null};
   const profiles = [{ssid:'Home',has_password:true},{ssid:'Workshop',has_password:false}];
   class Upload {
     constructor() {this.upload = {};uploads.push(this);}
@@ -35,6 +37,14 @@ async function page(hash='') {
   }
   const fetch = async (url, options) => {
     requests.push({url, options});
+    if(url==='/api/elm'){
+      if(options?.method==='POST'){
+        const body=JSON.parse(options.body);
+        if(body.action==='save')elm={...elm,rev:elm.rev+1,address:body.address,address_type:body.address_type};
+        else elm={...elm,busy:true,state:body.action==='scan'?2:3,result:1};
+      }
+      return {ok:true,json:async()=>({...elm})};
+    }
     if(url==='/api/wifi'&&options){const data=JSON.parse(options.body);apEnabled=data.ap_enabled;apAutoOff=data.ap_auto_off;}
     return {ok:true, json:async () => url === '/api/status' ? {version:'test',partition:'ota_0',uptime_s:1,free_heap:100000,heartbeat:2,connected:false,setup_ap:true,ap_ssid:'eCMPilot-TEST'} : url === '/api/vars' ? {signals:[{id:0,name:'app.heartbeat',description:'Heartbeat',unit:'count',value:42,age_ms:1,raw_value:42,raw_age_ms:1,raw_valid:true,state:'valid',forced:false,writable:false}]} : url==='/api/tasks' ? {boot:'0'.repeat(32),sampled_us:1000000,cores:2,tasks:[]} : url.startsWith('/api/log') ? {boot:'0'.repeat(32),latest:0,next:0,lost:0,entries:[]} : options ? {saved:true,restarting:restart} : {hostname:'ecmpilot-gw',ap_enabled:apEnabled,ap_auto_off:apAutoOff,ap_ssid:'eCMPilot-TEST',ap_password:'APpassword123',networks:profiles}};
   };
@@ -55,6 +65,33 @@ test('tabs show the requested panel and preserve unfinished Wi-Fi edits', async(
   assert.equal(p.ids['tab-ota']['aria-selected'],'true');assert.equal(p.location.hash,'#ota');
   p.ids['tab-wifi'].onclick();assert.equal(p.ids.hostname.value,'my-corsa');assert.equal(p.rows[0].querySelectorAll('input')[0].value,'Unfinished edit');
 });
+
+test('ELM tab entry is passive and selecting an adapter requires saving before the test',async()=>{
+  const p=await page('#elm');
+  assert.equal(p.requests.filter(r=>r.url==='/api/elm'&&r.options?.method==='POST').length,0);
+  assert.equal(p.ids['elm-test'].disabled,true);
+  assert.equal(p.ids['elm-devices'].children.length,1);
+  p.ids['elm-devices'].children[0].onclick();
+  assert.equal(p.ids['elm-address'].value,'00:10:CC:4F:36:03');
+  assert.equal(p.ids['elm-test'].disabled,true);
+  await p.ids['elm-save'].onclick();
+  assert.equal(p.ids['elm-test'].disabled,false);
+  await p.ids['elm-test'].onclick();
+  const posts=p.requests.filter(r=>r.url==='/api/elm'&&r.options?.method==='POST').map(r=>JSON.parse(r.options.body));
+  assert.deepEqual(posts,[{action:'save',rev:1,address:'00:10:CC:4F:36:03',address_type:'public'},{action:'read_temperature'}]);
+  assert.equal(p.ids['elm-scan'].disabled,true);
+  assert.equal(p.ids['elm-test'].disabled,true);
+});
+
+test('ELM invalid address is rejected without sending or changing saved selection',async()=>{
+  const p=await page('#elm');
+  p.ids['elm-address'].value='OBDII';p.ids['elm-address'].oninput();
+  await p.ids['elm-save'].onclick();
+  assert.match(p.ids['elm-message'].textContent,/address/);
+  assert.equal(p.requests.filter(r=>r.url==='/api/elm'&&r.options?.method==='POST').length,0);
+});
+
+
 
 test('tab links restore a selected panel and unknown fragments fall back to Home',async()=>{
   const p=await page('#varstore');assert.equal(p.ids['panel-varstore'].hidden,false);

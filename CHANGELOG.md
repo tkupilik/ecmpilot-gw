@@ -1,5 +1,78 @@
 # Changelog
 
+## Unreleased - 2026-11-13 (firmware 0.6.0)
+
+- Remove candidate suffixes from vehicle-validated OBD observations, including
+  varstore current `obd.current_ma`, without changing variable IDs or MQTT keys.
+  Suggest one decimal place for all temperatures; retain three for cell voltages.
+  Add average battery temperature above ambient temperature in the HA card.
+
+- Expose BLE adapter scan/save and all 27 HSCAN observations to the phone over
+  compact UDP operations. Scan retransmissions cannot restart the operation;
+  repeated saves preserve the revision without another NVS write. Cached data
+  uses five passive pages with per-field ages, within the 1024-byte envelope.
+
+- Suggest three decimal places for minimum and maximum cell voltage in MQTT
+  discovery, preserving the available millivolt resolution in HA displays.
+
+- Wait for station IP before starting MQTT, avoiding DNS failure during DHCP and
+  the resulting reconnect delay at boot. Show ESP log uptime as hh:mm:ss.mmm in
+  the web view and downloaded log, including each previous boot's own uptime.
+
+- Keep BLE logs to activation, aggregate CAN reception, deactivation and errors;
+  silence GATT/GAP/controller chatter and move per-ID details to DEBUG. Remove
+  passive HSCAN/snapshot sections from the web and move diagnostic details into
+  the adapter section. Refresh-triggered snapshots remain active.
+
+- Add local 0x5C3 HV battery current candidate (unsigned Motorola 12|11, 0.1 A)
+  to the HSCAN DBC generator, OBD varstore and HA. Preserve voltage/SOC fields;
+  polarity and unavailable codes remain unverified. Keep it out of control logic.
+
+- Request three decimal places for HA battery-temperature entities; verify all
+  five 0x3CE temperatures, including both setpoints, reach HA.
+- Fix MQTT reconnection after fixed-outbox backpressure: prevent ESP-IDF 5.3's
+  stale fragmented-publication length from corrupting CONNECT/PINGREQ. Reserve a
+  3,077-byte SDK output buffer once and guard every queued packet size. Reproduce
+  the old failure with the actual SDK wire encoder in a host regression.
+
+- Sample ten exact HSCAN IDs through the saved BLE ELM adapter after each vehicle
+  refresh sequence. Use the first usable frame or a two-second per-ID timeout,
+  coalesce pending events, release Bluetooth afterward, and preserve INFO command
+  results on BLE failures. Keep manual UDS testing independent and connection
+  lifecycle ready for future exclusive app operations. Exclude 0x3F4.
+- Add 26 source-grouped OBD observations to varstore and HA, including candidate
+  energy, battery/coolant/traction temperatures, cell voltages and HVAC data.
+  Preserve per-field ages, suppress defaults, label candidates, and keep INFO SOC
+  and control state authoritative. Forward usable pack voltage/min temperature
+  into the existing phone fields. Keep MQTT buffer sizes fixed.
+- Add a web snapshot action/progress and retain the BLE host stack statically.
+
+- Serialize HA telemetry, diagnostics, retained placeholders and discovery into
+  caller-owned fixed buffers without cJSON trees. Keep the last queued state in
+  permanent storage; use a fixed 8 KiB, two-class ESP-MQTT outbox with stable
+  packet slots and bounded backpressure. Keep BLE and MQTT in separate tasks.
+- Disable USB console REPL startup while retaining its implementation. Document
+  the RAM budget and future OBD signal list, excluding 0x3F4.
+
+- Add an on-demand NimBLE ELM327 process and web tab for adapter selection,
+  compatible-device scanning and one-shot BMS D87D minimum-temperature reads
+  on HSCAN. Publish measurement, scan and operation data through varstore;
+  disconnect/deinitialize Bluetooth after each operation. No independent ELM polling,
+  vehicle wake or change to the established deep-sleep policy.
+- Reserve BLE/Wi-Fi/MQTT headroom on the no-PSRAM GW: use one-link host pools,
+  a flash-resident controller, a preflight memory check and a 64-entry action
+  receipt cache. Preserve ten-minute receipt retention and refuse new actions
+  rather than evicting an unexpired receipt. Reject OTA during an ELM operation.
+- Distinguish invalid ELM bytes from receive-buffer exhaustion, tolerate bounded
+  NUL padding only in the ATZ reset banner, and stop framing at the first prompt.
+  Split larger BLE notifications into bounded queue entries and log the exact
+  receive failure source.
+- Avoid the BLE clone's binary ATZ reset output by identifying with ATI and
+  explicitly configuring CAN. Add a separate two-second silent 0x583 HSCAN
+  monitor with frame count, raw payload, sample ages and a separate DBC candidate
+  for battery minimum temperature. Stop the monitor before BLE teardown; no UDS,
+  vehicle wake or concurrent adapter operations in the passive test.
+
 ## Unreleased — 2026-11-06 (firmware version unchanged)
 
 - Publish HA age diagnostics at 1 Hz while real BSI 036 frames have arrived

@@ -4,6 +4,7 @@ import csv
 import json
 import unittest
 from test_udp import Codec, ROOT
+from ha_json import HaJson
 
 
 class ChargingHmiTests(unittest.TestCase):
@@ -11,8 +12,7 @@ class ChargingHmiTests(unittest.TestCase):
         self.g=Codec('udp-info-test.dll'); self.lib=self.g.lib
         self.lib.gw_can_info_decode.argtypes=[c.c_uint32,c.c_void_p,c.c_size_t,c.c_bool,c.c_bool]
         self.lib.gw_can_info_init(); self.lib.gw_vehicle_init()
-        self.lib.gw_ha_state_json.restype=c.c_void_p
-        self.lib.cJSON_free.argtypes=[c.c_void_p]
+        self.ha=HaJson(self.lib)
 
     def frame(self, ident, data):
         return self.lib.gw_can_info_decode(ident,bytes(data),len(data),False,False)
@@ -93,12 +93,9 @@ class ChargingHmiTests(unittest.TestCase):
             self.assertEqual({0,1,3},seen)
             self.assertEqual('waiting',self.status()['state'])
             self.assertEqual('deferred',self.status()['mode'])
-            pointer=self.lib.gw_ha_state_json()
-            try:
-                ha=json.loads(c.string_at(pointer))
-                self.assertEqual('waiting',ha['charge_state'])
-                self.assertTrue(ha['charge_connected'])
-            finally: self.lib.cJSON_free(pointer)
+            ha=json.loads(self.ha.state())
+            self.assertEqual('waiting',ha['charge_state'])
+            self.assertTrue(ha['charge_connected'])
 
     def test_wrong_dlc_and_unrelated_frame_do_not_change_source(self):
         self.frame(0x396,bytes.fromhex('04 9C AD 00 58 E0'))

@@ -5,7 +5,9 @@
 #include <stdbool.h>
 #define GW_UDP_PORT 42840
 #define GW_UDP_MAX_BYTES 1024
-#define GW_UDP_COMMAND_CAPACITY 256
+// 64 retained action receipts use ~14 KiB instead of ~56 KiB on the no-PSRAM GW.
+// Never evict an unexpired receipt: full-cache admission already fails closed.
+#define GW_UDP_COMMAND_CAPACITY 64
 #define GW_MQTT_MAX_BYTES 512
 #ifdef __cplusplus
 extern "C" {

@@ -11,6 +11,7 @@ content: |-
   {%- set e = dict(
     soc='sensor.ecmpilot_gateway_battery_state_of_charge',
     range='sensor.ecmpilot_gateway_estimated_range',
+    battery=('sensor.ecmpilot_gateway_battery_average_temperature' if has_value('sensor.ecmpilot_gateway_battery_average_temperature') else 'sensor.ecmpilot_gateway_battery_average_temperature_candidate'),
     outside='sensor.ecmpilot_gateway_outside_temperature',
     aux='sensor.ecmpilot_gateway_12v_battery_state_of_charge',
     bsi='sensor.ecmpilot_gateway_bsi_state',
@@ -25,6 +26,7 @@ content: |-
   ) -%}
   {%- set age_keys = {
     e.soc: 'soc_pct', e.range: 'range_km', e.outside: 'outside_c',
+    e.battery: 'obd_battery_average_c',
     e.aux: 'aux_battery_soc_pct', e.bsi: 'bsi_state',
     e.climate: 'climate_state', e.charge: 'charge_state',
     e.mode: 'charge_mode', e.cable: 'charge_connected',
@@ -70,6 +72,7 @@ content: |-
   <small><font color="{{ grey }}">BSI {{ {'standby':'asleep', 'normal':'normal', 'going_to_sleep':'entering standby', 'waking':'waking', 'communication_off':'communication off'}.get(states(e.bsi), 'unavailable') }} · {{ 'No vehicle data' if seconds < 0 else 'Updated just now' if seconds < 60 else 'Last vehicle data ' ~ (seconds / 60) | int ~ ' min ago' if seconds < 3600 else 'Last vehicle data ' ~ (seconds / 3600) | int ~ ' h ' ~ ((seconds % 3600) / 60) | int ~ ' min ago' if seconds < 86400 else 'Last vehicle data ' ~ (seconds / 86400) | int ~ ' d ago' }}</font></small>
   <br>
   <table role="presentation" width="100%"><tr><td valign="bottom"><font{{ color(e.soc) }} size="7"><strong>{{ number(e.soc) }}</strong></font><font{{ color(e.soc) }} size="4"> %</font></td><td align="right" valign="bottom"><font{{ color(e.range) }} size="6"><strong>{{ number(e.range) }}</strong></font><font{{ color(e.range) }}> km</font><br><small><font color="{{ grey }}">Estimated range</font></small></td></tr></table>
+  <small><font{{ color(e.battery) }}>Battery temperature {{ number(e.battery, 1, ' °C') }}</font></small>
   <table role="presentation" width="100%"><tr><td><small><font{{ color(e.outside) }}>Ambient temperature {{ number(e.outside, 1, ' °C') }}</font></small></td><td align="right"><small><font{{ color(e.aux) }}>12V SOC {{ number(e.aux, 0, ' %') }}</font></small></td></tr></table>
   <br>
   <table role="presentation" width="100%"><tr><td width="33%" align="center"><font{{ color(e.climate, green if climate_on else grey) }}><ha-icon icon="mdi:fan"></ha-icon></font><br><small>Preconditioning</small><br><small><font{{ color(e.climate, green if climate_on else grey) }}>{{ 'Running' if climate_on else 'Off' if is_state(e.climate, 'off') else 'Unavailable' }}</font></small></td><td width="34%" align="center"><font color="{{ charge_color }}"><ha-icon icon="mdi:lightning-bolt"></ha-icon></font><br><small>Charging</small><br><small><font color="{{ charge_color }}">{{ charge_text }}</font></small></td><td width="33%" align="center"><font{{ color(e.lock, grey if locked or not lock_known else amber) }}><ha-icon icon="{{ 'mdi:lock' if locked or not lock_known else 'mdi:lock-open-variant' }}"></ha-icon></font><br><small>Doors &amp; locks</small><br><small><font{{ color(e.lock, amber if lock_known and not locked else '') }}>{{ 'Locked' if locked else 'Unlocked' if lock_known else 'Unavailable' }}</font></small></td></tr></table>
