@@ -8876,8 +8876,8 @@
     "id_hex": "543",
     "source_signal": "BMS_REMAINING_BATTERY_ENERGY",
     "dbc_signal": "BmsRemainingBatteryEnergy",
-    "status": "retained_source",
-    "reason": "",
+    "status": "local_energy_scale",
+    "reason": "Local vehicle scale: 43 Wh/raw selected 2026-11-14 from the PSA extended-energy alternative, replacing 32 Wh/raw. Applied independently of the extended flag on this DLC4 variant; simultaneous UDS calibration pending.",
     "bits": "1.7-2.5",
     "mux": {}
   },
@@ -8894,8 +8894,8 @@
     "id_hex": "543",
     "source_signal": "BMS_TOTAL_BATTERY_ENERGY",
     "dbc_signal": "BmsTotalBatteryEnergy",
-    "status": "retained_source",
-    "reason": "",
+    "status": "local_energy_scale",
+    "reason": "Local vehicle scale: 43 Wh/raw selected 2026-11-14 from the PSA extended-energy alternative, replacing 32 Wh/raw. Applied independently of the extended flag on this DLC4 variant; simultaneous UDS calibration pending.",
     "bits": "3.7-4.5",
     "mux": {}
   },

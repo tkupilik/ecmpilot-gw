@@ -126,7 +126,7 @@ static esp_err_t start_client(const gw_ha_settings_t *s)
     .session.last_will.retain = true,
     .network.timeout_ms = 1000,
     .task.priority = 3,
-    .task.stack_size = 6144,
+    .task.stack_size = 4096,
     .buffer.size = 1024,
     // IDF 5.3 leaves fragment length set when enqueue fails on a full outbox.
     // A subsequent CONNECT then advertises that stale length and the broker

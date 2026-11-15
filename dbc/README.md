@@ -18,6 +18,7 @@ All fitting **canonical HS.HS1 source fields** are imported. Only **12 fields** 
 
 Existing documented corrections remain:
 
+- `543`: remaining and total energy use a local scale of **43 Wh/raw**, selected from the PSA extended-energy alternative on 2026-11-14, replacing 32 Wh/raw. The override applies to this vehicle independently of the extended flag; raw total 1009 becomes 43.387 kWh. Simultaneous UDS calibration remains pending. The generator preserves this override and the source JSON retains the original definitions.
 - `5A3`: impossible source cell-index factor 11 is replaced by candidate raw factor 1 for the observed 108-cell pack. Physical cell ordering is unverified.
 - `334`: `CellGroup` multiplexing for 108 logical cell voltages.
 - `3F4`: group/byte values become 54 logical temperature slots without asserting inconsistent source probe identities. Group-7 padding remains raw, not a sensor. This is not proof of 54 installed thermistors.

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "udp_protocol.h"
+#include "gateway.h"
 #include "process_data.h"
 #include "vehicle_control.h"
 #include "auto_refresh.h"
@@ -290,7 +291,9 @@ static cJSON *info(void)
     cJSON_AddItemToArray(fields, cJSON_CreateString("charge_schedule"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("charge_limit"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("elm327"));
+    cJSON_AddItemToArray(fields, cJSON_CreateString("wifi_ap"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("obd"));
+    cJSON_AddItemToArray(fields, cJSON_CreateString("obd_session"));
     cJSON *operations = cJSON_AddObjectToObject(j, "operations");
     if (!test && gw_vehicle_control_available()) {
         cJSON *programs = cJSON_AddObjectToObject(operations, "climate.programs.set");
@@ -668,6 +671,18 @@ static void write_request(const cJSON *r, cJSON *reply, const char *id, const ch
         (unsigned long)correlation_id, get(r, "op")->valuestring, id);
     cJSON_AddItemToObject(reply, "command", receipt(slot));
 }
+static void ap_reply(cJSON *reply, const char *id)
+{
+    gw_ap_config_t config;
+    if (gw_ap_config_get(&config) != ESP_OK) { reject(reply,id,false,"storage_error",NULL); return; }
+    cJSON *j=cJSON_AddObjectToObject(reply,"wifi_ap");
+    cJSON_AddNumberToObject(j,"rev",config.revision);
+    cJSON_AddBoolToObject(j,"enabled",config.enabled);
+    cJSON_AddBoolToObject(j,"auto_off",config.auto_off);
+    cJSON_AddStringToObject(j,"ssid",config.ssid);
+    cJSON_AddStringToObject(j,"password",config.password);
+}
+
 size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, char output[GW_UDP_MAX_BYTES + 1])
 {
     if (!data || !length || length > GW_UDP_MAX_BYTES || !input_valid(data, length)) return 0;
@@ -702,6 +717,34 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
         static const char *const allowed[]={"page"};
         if (!keys(args,allowed,1) || !number(get(args,"page"),0,4)) reject(reply,id,false,"invalid_argument",NULL);
         else cJSON_AddItemToObject(reply,"obd",obd((unsigned)get(args,"page")->valueint));
+    }
+    else if (text_is(op,"obd.session")) {
+        static const char *const allowed[]={"session","sequence","active"};
+        const char *reason = NULL;
+        if (!text_is(get(r,"boot"),boot_id)) reject(reply,id,false,"wrong_boot",NULL);
+        else if (!keys(args,allowed,3)) reject(reply,id,false,"invalid_argument",NULL);
+        else if (gw_elm_live_save(args,client,now,&reason)!=ESP_OK) reject(reply,id,false,reason,NULL);
+        else cJSON_AddBoolToObject(reply,"obd_session",true);
+    }
+    else if (text_is(op,"wifi_ap.get") && !args->child) ap_reply(reply,id);
+    else if (text_is(op,"wifi_ap.set")) {
+        static const char *const allowed[]={"rev","enabled","auto_off","ssid","password"};
+        const cJSON *ssid=get(args,"ssid"), *password=get(args,"password");
+        const char *reason=NULL;
+        if (!text_is(get(r,"boot"),boot_id)) reject(reply,id,false,"wrong_boot",NULL);
+        else if (!keys(args,allowed,5) || !number(get(args,"rev"),1,INT32_MAX) ||
+            !cJSON_IsBool(get(args,"enabled")) || !cJSON_IsBool(get(args,"auto_off")) ||
+            !cJSON_IsString(ssid) || !cJSON_IsString(password) ||
+            !gw_ap_ssid_valid(ssid->valuestring) || !gw_ap_password_valid(password->valuestring))
+            reject(reply,id,false,"invalid_argument",NULL);
+        else {
+            gw_ap_config_t config={.revision=(uint32_t)get(args,"rev")->valuedouble,
+                .enabled=cJSON_IsTrue(get(args,"enabled")), .auto_off=cJSON_IsTrue(get(args,"auto_off"))};
+            strcpy(config.ssid,ssid->valuestring);
+            strcpy(config.password,password->valuestring);
+            if (gw_ap_config_save(&config,&reason)!=ESP_OK) reject(reply,id,false,reason,NULL);
+            else ap_reply(reply,id);
+        }
     }
     else if (text_is(op,"elm327.get") && !args->child)
         cJSON_AddItemToObject(reply,"elm327",gw_elm_phone_json());
@@ -768,7 +811,7 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
     // Keep core state within one datagram. Optional electrical/battery readings
     // can be omitted when large ages/numbers exhaust the v0 envelope budget.
     static const char *const optional[] = {"current_a", "voltage_v", "battery_max_c", "battery_min_c",
-        "evaporator_c", "climate_left_setpoint_c", "climate_right_setpoint_c", "cabin_c"};
+        "evaporator_c", "climate_left_setpoint_c", "climate_right_setpoint_c", "cabin_c", "odometer_km"};
     bool fits = cJSON_PrintPreallocated(reply, output, GW_UDP_MAX_BYTES + 1, false);
     for (size_t i = 0; !fits && i < sizeof(optional) / sizeof(optional[0]); ++i) {
         cJSON *s = cJSON_GetObjectItemCaseSensitive(reply, "state");
@@ -780,6 +823,14 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
                 if (text_is(cJSON_GetArrayItem(fields, n), optional[i])) cJSON_DeleteItemFromArray(fields, n);
         }
         fits = cJSON_PrintPreallocated(reply, output, GW_UDP_MAX_BYTES + 1, false);
+    }
+    // Capability names take precedence over metric names in the info envelope;
+    // state.get still carries the readings themselves.
+    cJSON *info_fields = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(reply,"info"),"fields");
+    for (size_t i=0; !fits && info_fields && i<sizeof(metrics)/sizeof(metrics[0]); ++i) {
+        for (int n=cJSON_GetArraySize(info_fields)-1; n>=0; --n)
+            if (text_is(cJSON_GetArrayItem(info_fields,n),metrics[i].name)) cJSON_DeleteItemFromArray(info_fields,n);
+        fits=cJSON_PrintPreallocated(reply,output,GW_UDP_MAX_BYTES+1,false);
     }
     cJSON_Delete(reply); cJSON_Delete(r);
     return fits ? strlen(output) : 0;
@@ -850,6 +901,14 @@ size_t gw_udp_protocol_mqtt_handle(const char *data, size_t length, bool retaine
     if (fits && !error && c && text_is(op, "vehicle.refresh") &&
         number(get(reported, "revision"), c->revision, c->revision) &&
         text_is(get(reported, "phase"), phases[c->phase])) c->mqtt_revision = c->revision;
+    // Capability names take precedence over metric names in the info envelope;
+    // state.get still carries the readings themselves.
+    cJSON *info_fields = cJSON_GetObjectItemCaseSensitive(cJSON_GetObjectItemCaseSensitive(reply,"info"),"fields");
+    for (size_t i=0; !fits && info_fields && i<sizeof(metrics)/sizeof(metrics[0]); ++i) {
+        for (int n=cJSON_GetArraySize(info_fields)-1; n>=0; --n)
+            if (text_is(cJSON_GetArrayItem(info_fields,n),metrics[i].name)) cJSON_DeleteItemFromArray(info_fields,n);
+        fits=cJSON_PrintPreallocated(reply,output,GW_UDP_MAX_BYTES+1,false);
+    }
     cJSON_Delete(reply); cJSON_Delete(r);
     return fits ? strlen(output) : 0;
 }

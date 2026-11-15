@@ -47,6 +47,15 @@ establish electrical CAN compatibility or physical vehicle response.
 
 ## Current board checks
 
+The current stack budgets are `httpd` 6144, `gvret` 4096 and `mqtt_task` 4096 bytes.
+The optional `canAlert` worker is disabled; `CanTask` polls alerts and RX every
+2 ms. Validate bus-off recovery, suspend/resume and CAN loss counters on hardware.
+Exercise HTTP/OTA, an active SavvyCAN stream and MQTT reconnect/discovery before
+judging the reduced stack margins. Task diagnostics streams through a static
+1024-byte buffer, retaining the same JSON fields. Host tests cover all 64 task
+rows, escaped names, send failures, kernel-lock boundaries and serialization
+with every cJSON allocation denied.
+
 | Area | Check |
 | --- | --- |
 | First connection | AP is disabled by default; configure station Wi-Fi over serial. If AP is enabled, verify its saved password and 192.168.4.1 access |

@@ -15,6 +15,21 @@ def definition(name, length, signals, senders=None):
 
 
 class Hscan1DatabaseTest(unittest.TestCase):
+    def test_energy_scale_override_survives_regeneration_without_mutating_source(self):
+        defs = {0x543: definition('EV_BATTERY_ENERGY', 6, {
+            'BMS_REMAINING_BATTERY_ENERGY': {'bits': '1.7-2.5', 'factor': 32, 'units': 'Wh', 'invalid': 2047},
+            'BMS_TOTAL_BATTERY_ENERGY': {'bits': '3.7-4.5', 'factor': 32, 'units': 'Wh', 'invalid': 2047},
+        }, ['E_VCU'])}
+        frames = [(0, 0x543, bytes.fromhex('49617E20'))]
+        db, _, origins, audit = g.build([('energy.csv', frames)], defs)
+        msg = cantools.database.load_string(db.as_dbc_string(), strict=True).get_message_by_frame_id(0x543)
+        decoded = msg.decode(frames[0][2])
+        self.assertEqual(25241, decoded['BmsRemainingBatteryEnergy'])
+        self.assertEqual(43387, decoded['BmsTotalBatteryEnergy'])
+        self.assertEqual(32, defs[0x543]['signals']['BMS_TOTAL_BATTERY_ENERGY']['factor'])
+        self.assertEqual(2, sum(row['status'] == 'local_energy_scale' for row in audit))
+        g.verify(db, frames, origins)
+
     def test_local_current_candidate_replaces_raw_gaps_without_changing_soc_voltage(self):
         defs={0x5C3:definition('EV_DRIVE_STATUS_2',8,{
             'HV_BATTERY_ACTUAL_VOLTAGE':{'bits':'1.7-2.5','factor':0.25},

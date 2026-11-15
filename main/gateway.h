@@ -64,6 +64,16 @@ bool gw_ap_enabled_get(void);
 bool gw_ap_auto_off_get(void);
 bool gw_ap_password_valid(const char *password);
 esp_err_t gw_ap_password_get(char password[GW_AP_PASSWORD_SIZE]);
+typedef struct {
+    uint32_t revision;
+    bool enabled, auto_off;
+    char ssid[GW_SSID_SIZE], password[GW_AP_PASSWORD_SIZE];
+} gw_ap_config_t;
+uint32_t gw_ap_change_count(void);
+bool gw_ap_ssid_valid(const char *ssid);
+void gw_ap_ssid_get(char ssid[GW_SSID_SIZE]);
+esp_err_t gw_ap_config_get(gw_ap_config_t *config);
+esp_err_t gw_ap_config_save(const gw_ap_config_t *config, const char **reason);
 bool gw_hostname_valid(const char *hostname);
 void gw_hostname_get(char hostname[GW_HOSTNAME_SIZE]);
 esp_err_t gw_network_start(void);

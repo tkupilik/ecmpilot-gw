@@ -4,7 +4,7 @@
 #include "gateway.h"
 #include "nvs.h"
 #include <string.h>
-typedef struct { unsigned char blob[4096]; size_t size; unsigned char low_power[32]; size_t low_power_size; unsigned char auto_refresh[64]; size_t auto_size; unsigned char charge_plan[256]; size_t plan_size; unsigned char charge_pause[32]; size_t pause_size; unsigned char ha[512]; size_t ha_size; char hostname[64]; char ap_password[64]; int exists; int has_ap_enabled; uint8_t ap_enabled; int has_ap_auto_off; uint8_t ap_auto_off; } storage_t;
+typedef struct { unsigned char blob[4096]; size_t size; unsigned char low_power[32]; size_t low_power_size; unsigned char auto_refresh[64]; size_t auto_size; unsigned char charge_plan[256]; size_t plan_size; unsigned char charge_pause[32]; size_t pause_size; unsigned char ha[512]; size_t ha_size; char hostname[64]; char ap_password[64]; char ap_ssid[64]; int exists; int has_ap_enabled; uint8_t ap_enabled; int has_ap_auto_off; uint8_t ap_auto_off; } storage_t;
 static storage_t saved, pending;
 static int fail_commit;
 static unsigned char elm[32], pending_elm[32];
@@ -95,7 +95,7 @@ esp_err_t nvs_set_blob(nvs_handle_t h, const char *key, const void *value, size_
 esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *value, size_t *size)
 {
     (void)h;
-    const char *text = !strcmp(key, "hostname") ? saved.hostname : !strcmp(key, "ap_password") ? saved.ap_password : "";
+    const char *text = !strcmp(key, "hostname") ? saved.hostname : !strcmp(key, "ap_password") ? saved.ap_password : !strcmp(key, "ap_ssid") ? saved.ap_ssid : "";
     if (!text[0]) return ESP_ERR_NVS_NOT_FOUND;
     size_t needed = strlen(text) + 1;
     if (*size < needed) return ESP_ERR_NVS_INVALID_LENGTH;
@@ -104,7 +104,7 @@ esp_err_t nvs_get_str(nvs_handle_t h, const char *key, char *value, size_t *size
 esp_err_t nvs_set_str(nvs_handle_t h, const char *key, const char *value)
 {
     (void)h;
-    char *target = !strcmp(key, "hostname") ? pending.hostname : !strcmp(key, "ap_password") ? pending.ap_password : 0;
+    char *target = !strcmp(key, "hostname") ? pending.hostname : !strcmp(key, "ap_password") ? pending.ap_password : !strcmp(key, "ap_ssid") ? pending.ap_ssid : 0;
     if (!target || strlen(value) >= 64) return ESP_FAIL;
     strcpy(target, value); return ESP_OK;
 }
@@ -137,3 +137,5 @@ esp_err_t nvs_commit(nvs_handle_t h)
     memcpy(elm, pending_elm, sizeof(elm)); elm_size = pending_elm_size;
     pending.exists = 1; saved = pending; return ESP_OK;
 }
+
+esp_err_t esp_read_mac(uint8_t *mac, int type) { (void)type; const uint8_t value[6]={0x28,0x84,0x85,0xb4,0x15,0x55}; memcpy(mac,value,6); return ESP_OK; }

@@ -413,6 +413,8 @@ static const varstore_definition_t definitions[GW_VAR_COUNT] = {
     [GW_VAR_OBD_STATOR_MC] = {"obd.stator_mc", "0x5C1 traction stator temperature; latched until next usable sample", "mC", 5000},
     [GW_VAR_OBD_COMPRESSOR_CURRENT_MA] = {"obd.compressor_current_ma", "0x56E compressor current; not measured heating power; latched until next usable sample", "mA", 5000},
     [GW_VAR_OBD_CHARGE_REMAINING_MIN] = {"obd.charge_remaining_min", "0x522 remaining charging minutes; INFO remains canonical; latched until next usable sample", "min", 5000},
+    [GW_VAR_ELM_LIVE_REQUESTED] = {"elm.live.requested", "Application live sampling lease active; Force does not control the lease", "bool", 0},
+    [GW_VAR_ELM_LIVE_REMAINING_MS] = {"elm.live.remaining_ms", "Time before application sampling lease expires", "ms", 0},
 };
 static DRAM_ATTR varstore_slot_t slots[GW_VAR_COUNT];
 

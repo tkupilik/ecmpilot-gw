@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-2-Clause
 // One owner for the BLE UART. NimBLE callbacks only copy bounded events.
 #include "elm327.h"
+#include "ble_gateway.h"
 #include "obd_snapshot.h"
 #include "gateway.h"
 #include "process_data.h"
@@ -8,9 +9,7 @@
 #include "pt.h"
 #include "esp_log.h"
 #include "esp_timer.h"
-#include "esp_heap_caps.h"
 #include "freertos/queue.h"
-#include "nimble/nimble_port.h"
 #include "host/ble_hs.h"
 #include "host/util/util.h"
 #include <atomic>
@@ -19,7 +18,7 @@
 
 namespace {
 constexpr char TAG[] = "elm327";
-enum EventKind { SYNC, FAILURE, ADVERTISEMENT, SCAN_DONE, CONNECTED, DISCONNECTED,
+enum EventKind { FAILURE, ADVERTISEMENT, SCAN_DONE, CONNECTED, DISCONNECTED,
                  SERVICE, SERVICE_DONE, CHARACTERISTIC, CHARS_DONE, DESCRIPTOR,
                  DESCRIPTORS_DONE, WRITTEN, UART };
 struct Event {
@@ -47,22 +46,6 @@ bool post(const Event &event)
     if (xQueueSend(events, &event, 0) == pdTRUE) return true;
     if (!event_overflow.exchange(true)) ESP_LOGE(TAG, "BLE event queue full (16 events), kind=%d", event.kind);
     return false;
-}
-
-void synced()
-{
-    Event event{};
-    event.kind = SYNC;
-    event.status = ble_hs_util_ensure_addr(0);
-    post(event);
-}
-
-void reset(int reason)
-{
-    Event event{};
-    event.kind = FAILURE;
-    event.status = reason;
-    post(event);
 }
 
 int gap_event(ble_gap_event *gap, void *)
@@ -172,15 +155,6 @@ int written(uint16_t, const ble_gatt_error *error, ble_gatt_attr *, void *)
     return 0;
 }
 
-// Use a checked task creation rather than the IDF wrapper that discards its result.
-void host_task(void *)
-{
-    nimble_port_run();
-    // The owner deletes this task after nimble_port_stop has returned. Both are
-    // on CPU0; the higher-priority host reaches suspend before the owner resumes.
-    vTaskSuspend(nullptr);
-}
-
 const char *const init_commands[] = {
     "ATI", "ATE0", "ATL0", "ATS1", "ATH1", "ATD0", "ATPC", "ATSP6"
 };
@@ -192,12 +166,12 @@ const char *const monitor_commands[] = {"ATCAF0", "ATCFC0", "ATCSM1"};
 
 class ElmProcess final : public Rntm::Process {
     Rntm::Timer timer{this};
-    TaskHandle_t host = nullptr;
-    StaticTask_t host_storage{};
-    StackType_t host_stack[4096/sizeof(StackType_t)]{};
+    bool ble_acquired = false;
     uint32_t tx_count = 0, rx_bytes = 0;
     uint64_t previous_ms = 0;
     bool running = false;
+    uint64_t live_retry_after = 0;
+    uint32_t live_backoff_ms = 2000;
     struct {
         struct pt pt, session_pt, initialize_pt, sample_pt, stop_pt;
         uint32_t tmr;
@@ -207,7 +181,7 @@ class ElmProcess final : public Rntm::Process {
         uint8_t own_address_type;
         ble_addr_t target;
         uint16_t connection, service_first, service_last, rx, rx_end, tx, cccd;
-        bool synced, failed, complete, write_done, accepting_uart, cleanup, monitoring, monitor_counting;
+        bool failed, complete, write_done, accepting_uart, cleanup, monitoring, monitor_counting;
         unsigned command, sample_index, received_mask;
         uint32_t can_frames;
         bool session_ready, captured;
@@ -220,6 +194,8 @@ class ElmProcess final : public Rntm::Process {
         int32_t temperature;
         uint8_t nrc;
     } c{};
+
+    bool sampling() const { return c.operation == GW_ELM_SNAPSHOT || c.operation == GW_ELM_LIVE; }
 
     void state(int value) { varstore_write(GW_VAR_ELM_STATE, value); }
 
@@ -274,7 +250,6 @@ class ElmProcess final : public Rntm::Process {
     {
         if (event.status && event.kind != DISCONNECTED) checked(event.status);
         switch (event.kind) {
-        case SYNC: c.synced = !event.status; break;
         case FAILURE: checked(event.status ? event.status : ESP_FAIL); break;
         case ADVERTISEMENT:
             if (c.operation == GW_ELM_SCAN && !c.cleanup) scan_result(event);
@@ -352,7 +327,7 @@ class ElmProcess final : public Rntm::Process {
     {
         const uint8_t *d = c.monitor.data;
         if (c.can_frames < INT32_MAX) ++c.can_frames;
-        if (c.operation == GW_ELM_SNAPSHOT) {
+        if (sampling()) {
             if (!c.captured && gw_obd_publish(c.monitor.id,d,c.monitor.dlc)) {
                 c.captured = true;
                 c.received_mask |= 1U << c.sample_index;
@@ -370,49 +345,21 @@ class ElmProcess final : public Rntm::Process {
         // Unavailable startup frames cannot erase a latched good observation.
     }
 
-    bool start_host()
+    bool acquire_ble()
     {
         state(GW_ELM_STARTING);
-        const size_t free = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        const size_t largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
-        ESP_LOGD(TAG, "BLE start: internal free=%u largest=%u", (unsigned)free, (unsigned)largest);
-        // Keep headroom for the connected Wi-Fi/MQTT/web tasks. A manual test
-        // must fail before allocation pressure can destabilize those services.
-        if (free < 48000 || largest < 24000) { fail(GW_ELM_MEMORY_ERROR, ESP_ERR_NO_MEM); return false; }
-        int error = nimble_port_init();
-        if (error) { fail(GW_ELM_MEMORY_ERROR, error); return false; }
-        ESP_LOGD(TAG, "BLE initialized: internal free=%u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+        if (!gw_ble_ready()) { fail(GW_ELM_BLE_ERROR, ESP_ERR_INVALID_STATE); return false; }
+        ble_acquired = true;
         varstore_write(GW_VAR_ELM_STACK_ACTIVE, 1);
-        ble_hs_cfg.sync_cb = synced;
-        ble_hs_cfg.reset_cb = reset;
-        host = xTaskCreateStaticPinnedToCore(host_task,"elm_ble_host",sizeof(host_stack),nullptr,
-                configMAX_PRIORITIES-4,host_stack,&host_storage,GW_NETWORK_CORE);
-        if (!host) {
-            fail(GW_ELM_MEMORY_ERROR, ESP_ERR_NO_MEM);
-            if (nimble_port_deinit() == ESP_OK) varstore_write(GW_VAR_ELM_STACK_ACTIVE, 0);
-            return false;
-        }
-        ESP_LOGI(TAG,"BLE activated: operation=%d",c.operation);
+        ESP_LOGI(TAG,"OBD connection activated: operation=%d",c.operation);
         return true;
     }
 
-    void stop_host()
+    void release_ble()
     {
-        if (!host) return;
-        int error = nimble_port_stop();
-        if (!error) {
-            vTaskDelete(host);
-            host = nullptr;
-            error = nimble_port_deinit();
-            if (!error) varstore_write(GW_VAR_ELM_STACK_ACTIVE, 0);
-            ESP_LOGD(TAG, "BLE stopped: internal free=%u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
-        }
-        if (error) {
-            c.result = GW_ELM_BLE_ERROR;
-            c.failed = true;
-            c.error = error;
-            ESP_LOGE(TAG, "BLE shutdown failed: %d; restart GW before another test", error);
-        }
+        // Only the ELM operation is released. The phone GATT service stays alive.
+        ble_acquired = false;
+        varstore_write(GW_VAR_ELM_STACK_ACTIVE, 0);
     }
 
     bool start_scan()
@@ -461,7 +408,7 @@ class ElmProcess final : public Rntm::Process {
         const unsigned common = sizeof(init_commands) / sizeof(init_commands[0]);
         if (c.command < common) return init_commands[c.command];
         unsigned index = c.command - common;
-        if (c.operation == GW_ELM_LISTEN_HSCAN || c.operation == GW_ELM_SNAPSHOT)
+        if (c.operation == GW_ELM_LISTEN_HSCAN || sampling())
             return index < sizeof(monitor_commands) / sizeof(monitor_commands[0]) ? monitor_commands[index] : nullptr;
         return index < sizeof(uds_commands) / sizeof(uds_commands[0]) ? uds_commands[index] : nullptr;
     }
@@ -500,14 +447,15 @@ class ElmProcess final : public Rntm::Process {
     }
 
     // Connection lifetime is independent from any ELM operation. Future app
-    // leases can retain this ready session; today the parent always releases it.
+    // leases retain this ready session across successive passive samples.
     PT_THREAD(OpenSession())
     {
         PT_BEGIN(&c.session_pt);
         (void)PT_YIELD_FLAG;
-        if (!start_host()) PT_EXIT(&c.session_pt);
-        for (c.tmr = 5000; !c.synced && !c.failed && c.tmr; ) { PT_YIELD(&c.session_pt); }
+        state(GW_ELM_STARTING);
+        for (c.tmr = 5000; !gw_ble_ready() && !c.failed && c.tmr; ) { PT_YIELD(&c.session_pt); }
         if (expired()) PT_EXIT(&c.session_pt);
+        if (!acquire_ble()) PT_EXIT(&c.session_pt);
         if (!checked(ble_hs_id_infer_auto(0,&c.own_address_type))) PT_EXIT(&c.session_pt);
         if (c.operation == GW_ELM_SCAN) { c.session_ready = true; PT_EXIT(&c.session_pt); }
         if (!connect()) PT_EXIT(&c.session_pt);
@@ -565,7 +513,7 @@ class ElmProcess final : public Rntm::Process {
 
     void select_filter()
     {
-        const auto *target = c.operation == GW_ELM_SNAPSHOT ? gw_obd_target(c.sample_index) : nullptr;
+        const auto *target = sampling() ? gw_obd_target(c.sample_index) : nullptr;
         const unsigned id = target ? target->id : 0x583;
         gw_elm_monitor_reset(&c.monitor,id,target ? target->dlc : 7);
         static const char hex[] = "0123456789ABCDEF";
@@ -601,7 +549,8 @@ class ElmProcess final : public Rntm::Process {
     {
         PT_BEGIN(&c.sample_pt);
         (void)PT_YIELD_FLAG;
-        for (c.sample_index = 0; c.sample_index < (c.operation == GW_ELM_SNAPSHOT ? GW_OBD_TARGET_COUNT : 1U); ++c.sample_index) {
+        for (c.sample_index = 0; c.sample_index < (sampling() ? GW_OBD_TARGET_COUNT : 1U); ++c.sample_index) {
+            if (c.operation == GW_ELM_LIVE && !gw_elm_live_active((uint64_t)esp_timer_get_time()/1000)) break;
             select_filter();
             if (!command(c.filter_command)) PT_EXIT(&c.sample_pt);
             for (c.tmr = 2000; !(c.write_done && c.response.ready) && !c.failed && c.tmr; ) { PT_YIELD(&c.sample_pt); }
@@ -614,16 +563,17 @@ class ElmProcess final : public Rntm::Process {
             if (!command("ATMA")) PT_EXIT(&c.sample_pt);
             c.accepting_uart = false;
             for (c.tmr = GW_OBD_RECEIVE_MS; !c.monitor.ready && !c.failed && c.tmr &&
-                    !(c.operation == GW_ELM_SNAPSHOT && c.captured); ) { PT_YIELD(&c.sample_pt); }
+                    !(sampling() && c.captured) &&
+                    (c.operation != GW_ELM_LIVE || gw_elm_live_active((uint64_t)esp_timer_get_time()/1000)); ) { PT_YIELD(&c.sample_pt); }
             c.monitor_counting = false;
             if (c.operation == GW_ELM_LISTEN_HSCAN)
                 varstore_write(GW_VAR_ELM_HSCAN_DURATION_MS,(int32_t)((uint64_t)esp_timer_get_time()/1000-c.monitor_started));
             PT_SPAWN(&c.sample_pt,&c.stop_pt,StopMonitor());
             if (c.failed) PT_EXIT(&c.sample_pt);
-            if (c.operation == GW_ELM_SNAPSHOT)
+            if (sampling())
                 ESP_LOGD(TAG,"Snapshot 0x%03X: %s",c.monitor.id,c.captured ? "observed" : "no usable frame in 2 s");
         }
-        c.result = (c.operation == GW_ELM_SNAPSHOT ? c.received_mask != 0 : raw(GW_VAR_ELM_HSCAN_FRAMES) != 0) ? GW_ELM_OK : GW_ELM_NO_DATA;
+        c.result = (sampling() ? c.received_mask != 0 : raw(GW_VAR_ELM_HSCAN_FRAMES) != 0) ? GW_ELM_OK : GW_ELM_NO_DATA;
         PT_END(&c.sample_pt);
     }
 
@@ -643,7 +593,13 @@ class ElmProcess final : public Rntm::Process {
         if (c.failed) goto cleanup;
         state(GW_ELM_READING);
         if (c.operation != GW_ELM_READ_TEMPERATURE) {
-            PT_SPAWN(&c.pt,&c.sample_pt,SampleCan());
+            do {
+                PT_SPAWN(&c.pt,&c.sample_pt,SampleCan());
+                if (c.failed) goto cleanup;
+                // Keep the connected/initialized ELM session, not the operation's stack.
+                if (c.operation != GW_ELM_LIVE) break;
+                PT_YIELD(&c.pt);
+            } while (gw_elm_live_active((uint64_t)esp_timer_get_time()/1000));
             goto cleanup;
         }
         if (!command("22D87D")) goto cleanup;
@@ -661,7 +617,7 @@ class ElmProcess final : public Rntm::Process {
         }
 cleanup:
         c.cleanup = true;
-        if (!host) goto done;
+        if (!ble_acquired) goto done;
         c.accepting_uart = false;
         state(GW_ELM_STOPPING);
         PT_SPAWN(&c.pt,&c.stop_pt,StopMonitor());
@@ -671,15 +627,15 @@ cleanup:
             ble_gap_terminate(c.connection,BLE_ERR_REM_USER_CONN_TERM);
             for (c.tmr = 2000; c.connection != BLE_HS_CONN_HANDLE_NONE && c.tmr; ) { PT_YIELD(&c.pt); }
         }
-        if (c.operation == GW_ELM_SNAPSHOT)
+        if (sampling())
             ESP_LOGI(TAG,"CAN snapshot: %lu frames received, %u/%u usable IDs",(unsigned long)c.can_frames,
                 (unsigned)__builtin_popcount(c.received_mask),(unsigned)GW_OBD_TARGET_COUNT);
         else if (c.operation == GW_ELM_LISTEN_HSCAN)
             ESP_LOGI(TAG,"CAN reception: %lu frames received",(unsigned long)c.can_frames);
-        stop_host();
-        if (!raw(GW_VAR_ELM_STACK_ACTIVE)) ESP_LOGI(TAG,"BLE deactivated");
+        release_ble();
+        if (!raw(GW_VAR_ELM_STACK_ACTIVE)) ESP_LOGI(TAG,"OBD connection deactivated");
 done:
-        if (c.operation == GW_ELM_SNAPSHOT) {
+        if (sampling()) {
             varstore_write(GW_VAR_ELM_SNAPSHOT_INDEX,0);
             varstore_write(GW_VAR_ELM_SNAPSHOT_DURATION_MS,(int32_t)((uint64_t)esp_timer_get_time()/1000-c.operation_started));
         }
@@ -690,6 +646,10 @@ done:
             ESP_LOGE(TAG,"Operation %d failed: result=%d error=%d NRC=0x%02X adapter_error=%ld",
                 c.operation,c.result,c.error,c.nrc,(long)raw(GW_VAR_ELM_ADAPTER_ERROR));
         varstore_write(GW_VAR_ELM_COMPLETED,c.generation);
+        if (c.operation == GW_ELM_LIVE) {
+            live_retry_after = (uint64_t)esp_timer_get_time()/1000 + (c.failed ? live_backoff_ms : 0);
+            live_backoff_ms = c.failed ? (live_backoff_ms < 15000 ? live_backoff_ms * 2 : 30000) : 2000;
+        }
         running = false;
         PT_END(&c.pt);
     }
@@ -707,6 +667,9 @@ done:
         uint64_t now = (uint64_t)esp_timer_get_time() / 1000;
         uint64_t elapsed = previous_ms ? now - previous_ms : 0;
         previous_ms = now;
+        if (now >= live_retry_after) gw_elm_live_poll(now);
+        if (running && c.operation == GW_ELM_LIVE)
+            varstore_write(GW_VAR_ELM_SNAPSHOT_CONSUMED,raw(GW_VAR_ELM_SNAPSHOT_REQUESTED));
         if (!running) gw_elm_refresh_poll();
         if (!running && raw(GW_VAR_REQUEST_ELM_GENERATION) != raw(GW_VAR_ELM_COMPLETED)) {
             c = {};
@@ -724,12 +687,12 @@ done:
             varstore_write(GW_VAR_ELM_NRC, 0);
             varstore_write(GW_VAR_ELM_ADAPTER_ERROR, 0);
             varstore_write(GW_VAR_ELM_IDENTIFIED, 0);
-            if (c.operation == GW_ELM_LISTEN_HSCAN || c.operation == GW_ELM_SNAPSHOT) {
+            if (c.operation == GW_ELM_LISTEN_HSCAN || sampling()) {
                 varstore_write(GW_VAR_ELM_HSCAN_FRAMES, 0);
                 varstore_write(GW_VAR_ELM_HSCAN_DURATION_MS, 0);
                 varstore_write(GW_VAR_ELM_HSCAN_SILENT_MODE, 0);
             }
-            if (c.operation == GW_ELM_SNAPSHOT) {
+            if (sampling()) {
                 varstore_write(GW_VAR_ELM_SNAPSHOT_RECEIVED,0);
                 varstore_write(GW_VAR_ELM_SNAPSHOT_MASK,0);
                 varstore_write(GW_VAR_ELM_SNAPSHOT_DURATION_MS,0);
@@ -760,4 +723,13 @@ extern "C" esp_err_t gw_elm_start(void)
     events = xQueueCreateStatic(16, sizeof(Event), event_queue_bytes, &event_queue_storage);
     if (!events) return ESP_ERR_NO_MEM;
     return process.Start("elm327", 4, process_stack, sizeof(process_stack), GW_NETWORK_CORE);
+}
+
+extern "C" void gw_elm_ble_reset(int reason)
+{
+    if (!events) return;
+    Event event{};
+    event.kind = FAILURE;
+    event.status = reason;
+    post(event);
 }

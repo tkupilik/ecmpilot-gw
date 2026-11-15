@@ -37,3 +37,51 @@ class TaskStatsTests(unittest.TestCase):
         self.assertEqual(50000, dma['free_bytes'])
         self.assertEqual(0, psram['total_bytes'])
         self.assertEqual(0, self.lib.gw_test_tasks_errors())
+
+    def test_full_capacity_uses_bounded_chunks_and_copies_names_before_unlock(self):
+        data = json.loads(self.lib.gw_test_tasks(2))
+        self.assertEqual(64, len(data['tasks']))
+        self.assertEqual('worker', data['tasks'][-1]['name'])
+        self.assertGreater(self.lib.gw_test_vars_chunks(), 2)
+        self.assertLessEqual(self.lib.gw_test_vars_max_chunk(), 1024)
+        self.assertEqual(1, self.lib.gw_test_vars_ended())
+        self.assertEqual(0, self.lib.gw_test_tasks_result())
+        self.assertEqual(0, self.lib.gw_test_tasks_errors())
+
+    def test_maximally_escaped_names_still_fit(self):
+        data = json.loads(self.lib.gw_test_tasks(3))
+        self.assertEqual(64, len(data['tasks']))
+        self.assertEqual('\x01' * 15, data['tasks'][-1]['name'])
+        self.assertEqual(1, self.lib.gw_test_vars_ended())
+        self.assertEqual(0, self.lib.gw_test_tasks_errors())
+
+    def test_integer_counters_do_not_round_through_double(self):
+        data = json.loads(self.lib.gw_test_tasks(4))
+        self.assertEqual(9007199254740993, data['sampled_us'])
+        self.assertEqual(9007199254740995, data['tasks'][2]['runtime_us'])
+
+    def test_failed_send_stops_without_success_terminator(self):
+        self.lib.gw_test_tasks(5)
+        self.assertNotEqual(0, self.lib.gw_test_tasks_result())
+        self.assertEqual(2, self.lib.gw_test_vars_chunks())
+        self.assertEqual(0, self.lib.gw_test_vars_ended())
+        self.assertEqual(0, self.lib.gw_test_tasks_errors())
+
+    def test_full_response_requires_no_cjson_allocations(self):
+        allocations = []
+        alloc_type = c.CFUNCTYPE(c.c_void_p, c.c_size_t)
+        free_type = c.CFUNCTYPE(None, c.c_void_p)
+        class Hooks(c.Structure):
+            _fields_ = [('allocate', alloc_type), ('free', free_type)]
+        def denied(size):
+            allocations.append(size)
+            return None
+        hooks = Hooks(alloc_type(denied), free_type(lambda _: None))
+        self.lib.cJSON_InitHooks.argtypes = [c.c_void_p]
+        self.lib.cJSON_InitHooks(c.byref(hooks))
+        try:
+            self.assertEqual(64, len(json.loads(self.lib.gw_test_tasks(2))['tasks']))
+            self.assertEqual([], allocations)
+            self.assertEqual(0, self.lib.gw_test_tasks_result())
+        finally:
+            self.lib.cJSON_InitHooks(None)

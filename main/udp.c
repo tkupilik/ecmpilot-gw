@@ -3,6 +3,7 @@
 #include "process_data.h"
 #include "udp_protocol.h"
 #include "ha_bridge.h"
+#include "ble_gateway.h"
 #include <errno.h>
 #include <limits.h>
 #include <stdio.h>
@@ -18,6 +19,8 @@
 
 static int udp_socket = -1;
 static uint32_t received, sent, dropped;
+static StaticTask_t owner_storage;
+static StackType_t owner_stack[8192 / sizeof(StackType_t)];
 static void count(size_t id, uint32_t *value)
 {
     if (*value < INT32_MAX) ++*value;
@@ -33,10 +36,20 @@ static void udp_task(void *unused)
     for (;;) {
         struct sockaddr_in peer;
         socklen_t peer_length = sizeof(peer);
-        int n = recvfrom(udp_socket, input, sizeof(input), 0, (struct sockaddr *)&peer, &peer_length);
         uint64_t now = (uint64_t)esp_timer_get_time() / 1000;
         gw_udp_protocol_tick(now);
+        // One protocol owner for BLE, UDP and MQTT: never run the codec in a
+        // NimBLE callback. Give BLE an admission opportunity on every tick.
+        size_t ble_length;
+        uint32_t ble_epoch;
+        uint16_t ble_token;
+        if (gw_ble_take(input, &ble_length, &ble_epoch, &ble_token)) {
+            size_t length = gw_udp_protocol_handle(input, ble_length, now, output);
+            gw_ble_reply(output, length, ble_epoch, ble_token);
+        }
+        gw_ble_poll(now);
         gw_ha_process_commands(now);
+        int n = recvfrom(udp_socket, input, sizeof(input), 0, (struct sockaddr *)&peer, &peer_length);
         if (n < 0) {
             if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
                 ESP_LOGW("udp", "Receive error %d", errno);
@@ -76,16 +89,18 @@ esp_err_t gw_udp_start(void)
     varstore_write(GW_VAR_UDP_DROP_COUNT, 0);
     udp_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (udp_socket < 0) return ESP_FAIL;
-    struct timeval timeout = {.tv_sec = 0, .tv_usec = 200000};
+    struct timeval timeout = {.tv_sec = 0, .tv_usec = 20000};
     struct sockaddr_in address = {.sin_family = AF_INET, .sin_port = htons(GW_UDP_PORT), .sin_addr.s_addr = htonl(INADDR_ANY)};
     if (setsockopt(udp_socket, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout)) ||
         setsockopt(udp_socket, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) ||
         bind(udp_socket, (struct sockaddr *)&address, sizeof(address))) {
         close(udp_socket); udp_socket = -1; return ESP_FAIL;
     }
-    if (xTaskCreatePinnedToCore(udp_task, "udp", 8192, NULL, 4, NULL, GW_NETWORK_CORE) != pdPASS) {
+    if (!xTaskCreateStaticPinnedToCore(udp_task, "gateway_io", sizeof(owner_stack), NULL, 4, owner_stack, &owner_storage, GW_NETWORK_CORE)) {
         close(udp_socket); udp_socket = -1; return ESP_ERR_NO_MEM;
     }
+    esp_err_t ble_error = gw_ble_start();
+    if (ble_error != ESP_OK) ESP_LOGE("ble", "Phone transport unavailable: %s; UDP remains available", esp_err_to_name(ble_error));
     ESP_LOGI("udp", "%s listening on UDP %d, CPU%d; passive reads, explicit INFO refresh/charge requests; test mode is opt-in",
              identity, GW_UDP_PORT, GW_NETWORK_CORE);
     return ESP_OK;

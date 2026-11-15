@@ -285,6 +285,13 @@ def build(captures, definitions):
                               'bits': spec['bits'], 'mux': spec.get('mux', {})})
                 continue
             status, reason = 'retained_source', ''
+            if ident == 0x543 and source_name in ('BMS_REMAINING_BATTERY_ENERGY', 'BMS_TOTAL_BATTERY_ENERGY'):
+                spec.update(factor=43, min=0, max=87935)
+                status = 'local_energy_scale'
+                reason = ('Local vehicle scale: 43 Wh/raw selected 2026-11-14 from the PSA extended-energy '
+                          'alternative, replacing 32 Wh/raw. Applied independently of the extended flag '
+                          'on this DLC4 variant; simultaneous UDS calibration pending.')
+                spec['comment'] = str(spec.get('comment', '')) + ' ' + reason
             if ident == 0x5A3 and source_name in ('HV_BATTERY_CELL_NUMBER_VOLT_MAX', 'HV_BATTERY_CELL_NUMBER_VOLT_MIN'):
                 spec.update(factor=1, min=1, max=108)
                 status = 'corrected_cell_index_scale'
@@ -523,7 +530,7 @@ def main():
         'Derived definitions: prototux/PSA-RE, https://github.com/prototux/PSA-RE\n'
         f'Source revision: {COMMIT}\nLicense: Apache License 2.0 (LICENSE-PSA-RE.txt).\n'
         'Modified by eCMPilot: all observed HS1 messages; all fitting canonical source fields, ECU-first names, '
-        'raw coverage, documented payload-bound exclusions, corrected cell-index factor, logical temperature-slot multiplexing and a local 0x5C3 current candidate. '
+        'raw coverage, documented payload-bound exclusions, corrected cell-index factor, logical temperature-slot multiplexing, a local 0x5C3 current candidate and a local 0x543 energy scale of 43 Wh/raw. '
         'Unresolved source alternatives retained in source JSON and signal comments. No physical validation implied.\n'
         'Derived definitions are not relicensed under the firmware BSD license.\n',encoding='utf-8')
     print(json.dumps({k:v for k,v in validation.items() if k!='captures'},indent=2))

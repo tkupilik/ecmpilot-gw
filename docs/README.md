@@ -1,6 +1,6 @@
 # Gateway documentation
 
-Current state: **2026-11-13**. Start with the
+Current state: **2026-11-14**. Start with the
 [project README](../README.md) for hardware, build and first connection.
 
 ## Vehicle and CAN
@@ -18,6 +18,9 @@ Current state: **2026-11-13**. Start with the
 
 ## Features and interfaces
 
+[Phone BLE transport](ble-phone-transport.md) describes Wi-Fi/UDP priority, Bluetooth
+fallback, background UDP recovery checks, Android permissions and the bounded framing contract.
+
 | Guide | Use it for |
 | --- | --- |
 | [Automatic refresh](auto-refresh.md) / [charge limit](charge-limit.md) | Persistent GW automation and auxiliary-battery guard |
@@ -27,8 +30,11 @@ Current state: **2026-11-13**. Start with the
 | [Phone UDP](udp.md) / [correlation](udp-correlation.md) | Protocol and duplicate suppression |
 | [Local discovery](discovery.md) | mDNS on station Wi-Fi and setup AP; phone fallback and isolation limits |
 | [ELM327 BLE](elm327.md) | Saved BLE adapter, refresh-triggered snapshots and manual UDS testing |
+| [Phone BLE setup](ble-phone-transport.md) | Automatic discovery, permissions, Wi-Fi priority, BLE fallback and automatic UDP recovery; phone connection confirmed on hardware |
+| [BLE / dashboard architecture](ble-gateway-design.md) | Implemented phone transport, shared ELM stack and planned dashboard UDS services |
 | [Home Assistant](ha.md) / [HA commands](home-assistant/commands.md) | MQTT observations, explicit refresh requests and results |
 | [MQTT memory](mqtt-memory.md) | Fixed JSON/outbox storage, remaining SDK allocation and RAM checks |
+| [Live OBD sessions](obd-live.md) | App/AA lease, persistent passive sampling and prepared four-slot diagnostic queue |
 | [OBD sampling](obd-sampling-plan.md) | Implemented refresh-triggered exact-ID HSCAN sampling, source rules and HA fields |
 | [SavvyCAN](gvret.md) | TCP 23, raw RX/local TX export, queue diagnostics |
 | [Reset diagnostics](reset-diagnostics.md) / [network sockets](network-sockets.md) | Retained logs, reset causes and connection budget |

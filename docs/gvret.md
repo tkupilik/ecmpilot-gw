@@ -1,7 +1,7 @@
 # SavvyCAN diagnostic receiver
 
 The gateway exports physical CAN RX and driver-accepted local TX observations using the GVRET binary protocol over
-**TCP port 23**. There is one `gvret` task on **CPU0**, priority 3, with a 6144-byte
+**TCP port 23**. There is one `gvret` task on **CPU0**, priority 3, with a 4096-byte
 internal stack and one active client. It does not create a session task per
 connection. The listener accepts and immediately closes additional connections
 while the client slot is occupied.

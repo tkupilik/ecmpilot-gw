@@ -108,7 +108,7 @@ class GvretTests(unittest.TestCase):
         LIB.gw_gvret_capture(ident,payload,len(payload),ext,rtr,timestamp)
 
     def test_task_fifo_memory_and_no_history_without_binary_client(self):
-        self.assertEqual([1,0,3,6144,24],[LIB.gvret_test_config(i) for i in range(5)])
+        self.assertEqual([1,0,3,4096,24],[LIB.gvret_test_config(i) for i in range(5)])
         self.assertEqual(1536,LIB.gvret_test_config(6));self.assertLess(LIB.gvret_test_config(5),4096)
         self.capture();self.poll();self.assertEqual(0,self.stat('ENQUEUED'))
         sock=self.connect(binary=False);self.capture();self.poll()

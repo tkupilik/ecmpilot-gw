@@ -1,6 +1,6 @@
 # eCMPilot Gateway
 
-**ESP32 firmware connecting an Opel Corsa-e's INFO CAN bus to the eCMPilot Android app and Home Assistant.**
+**ESP32 firmware connecting an Opel Corsa-e's INFO CAN bus and optional BLE OBD adapter to the eCMPilot Android app and Home Assistant.**
 
 The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.waveshare.com/wiki/ESP32-S3-RS485-CAN)**: one CAN channel, RS485 and onboard power conversion. The installed prototype listens to **ENT INFO CAN at 125 kbit/s** near the BSI, using the black **IC91B** interconnection. Permanent power is taken from the adjacent yellow **IC95A** connector in the test installation.
 
@@ -8,15 +8,16 @@ The development hardware is the **[Waveshare ESP32-S3-RS485-CAN](https://www.wav
 
 ## What the gateway provides
 
-- **ELM327 BLE:** optional `FFF0` OBD adapter selection from the web or phone, passive HSCAN snapshots after vehicle refreshes, and separate manual UDS testing. Ten exact-ID samples feed varstore, 27 HA observations and the phone's Vehicle details, with vehicle-validated labels and original ages. Bluetooth disconnects after each operation. See [ELM327](docs/elm327.md) and [the signal list](docs/obd-sampling-plan.md).
+- **ELM327 BLE:** optional `FFF0` OBD adapter selection from the web or phone, passive HSCAN snapshots after vehicle refreshes, and separate manual UDS testing. Ten exact-ID samples feed varstore, 27 HA observations and the phone's Vehicle details, with vehicle-validated labels and original ages. An app/AA session retains ELM for repeated passive samples. Otherwise ELM disconnects after each operation; the shared BLE host remains available for the phone. See [live sessions](docs/obd-live.md). See [ELM327](docs/elm327.md) and [the signal list](docs/obd-sampling-plan.md).
 
 - **Vehicle telemetry:** SOC/range, outside temperature, odometer, vehicle/BSI state, 12 V battery voltage/SOC, charging and preconditioning reports, door/lock states, trips and consumption fields where available.
 - **Explicit vehicle actions:** bounded wake/refresh, immediate/delayed charging, preconditioning Start/Stop and native weekly program editing. Opening the app and passive reads do not wake the vehicle.
 - **Automatic refresh:** persistent standby/charging periods and a minimum 12 V SOC. Off by default; initial settings are **60 min / 5 min / 50%**.
 - **Charge limit:** optional SOC target; requests delayed charging after an updated SOC reaches the limit. Requires automatic refresh, defaults off with an 80% target, and may resume at the vehicle's stored charging start time.
 - **Off-peak charging:** optional weekly high-tariff pause periods, using the vehicle's own clock without timezone/DST conversion. GW pauses a connected car at entry and undoes its own pause at exit. See [the schedule guide](docs/off-peak-charging.md).
+- **Android Bluetooth:** automatic discovery and direct phone connection when GW cannot be reached over Wi-Fi/UDP. Discovery and connection were confirmed on hardware on 2026-11-13. See [phone setup](docs/ble-phone-transport.md).
 - **Android UDP:** direct local communication on **42840**, with correlated requests, duplicate suppression and command-result tracking.
-- **Home Assistant:** optional MQTT Discovery with 47 observation/diagnostic entities and a Refresh vehicle button. Explicit HA refresh requests share the phone's controller and result tracking; broker settings are in the web UI. MQTT is disabled by default. See [HA commands](docs/home-assistant/commands.md).
+- **Home Assistant:** optional MQTT Discovery with 74 observation/diagnostic entities and a Refresh vehicle button. Explicit HA refresh requests share the phone's controller and result tracking; broker settings are in the web UI. MQTT is disabled by default. See [HA commands](docs/home-assistant/commands.md).
 - **SavvyCAN:** GVRET over **TCP 23**, one client, vehicle RX plus local TX submissions, using a static 64-frame diagnostic queue. SavvyCAN-to-vehicle TX is disabled.
 - **Web tools:** Home, Varstore, Wi-Fi setup, OTA, Log, Tasks and Home Assistant configuration; runtime CPU/stack/heap diagnostics, reset reasons and a retained previous-boot log tail.
 - **Low power:** automatic CAN-wake deep sleep after configurable vehicle inactivity (default 48 hours), plus manual CPU/power controls.
@@ -56,14 +57,32 @@ flowchart LR
     CAN["INFO CAN · 125 kbit/s"] <--> CT["CPU1 · TaskCan"]
     CT <-->|"Observations / TX requests"| VS["Global varstore"]
     VS <-->|"Bounded protothread sequences"| CONTROL["CPU1 · Vehicle controller"]
-    VS <--> UDP["CPU0 · UDP / Android"]
+    PHONE["eCMPilot phone"] <-->|"Wi-Fi UDP preferred / BLE fallback"| IO["CPU0 - gateway_io"]
+    VS <--> IO
     VS <--> WEB["CPU0 · Web / OTA"]
     VS --> MQTT["CPU0 · MQTT / Home Assistant"]
+    VS <-->|"Requests / observations / status"| OBD["CPU0 · BLE / ELM owner"]
+    OBD <-->|"BLE · FFF0 UART"| ELM["ELM327 OBD adapter"]
+    ELM <-->|"OBD pins 6/14"| HS["HSCAN · 500 kbit/s"]
     CT --> FIFO["64-frame FIFO"]
     FIFO --> GV["CPU0 · GVRET / SavvyCAN"]
 ```
 
 All application observations and command requests cross **varstore**. CAN RX handlers only decode/publish; the separate controller reads state and sequences wake, command and confirmation with bounded retries/timeouts. TaskCan owns the hardware. Network code never calls the CAN driver directly.
+
+The optional ELM path adds HSCAN battery and thermal observations without moving
+the wired gateway off INFO CAN. Adapter selection is shared by the web and phone;
+completed vehicle refreshes trigger bounded passive snapshots. Values retain
+their original per-field ages in varstore, the app and HA. See
+[ELM setup and behavior](docs/elm327.md) and [the sampled fields](docs/obd-sampling-plan.md).
+
+Automatic phone BLE discovery and connection were confirmed on hardware on
+**2026-11-13**. The app now prefers Wi-Fi/UDP and enables Bluetooth only when the
+network path is unavailable. While using BLE, it probes UDP every five seconds
+and returns to the network once reachable, releasing the phone BLE link. GW keeps a separate BLE connection to ELM; all application
+operations share the protocol and action receipt cache. See
+[setup and transport behavior](docs/ble-phone-transport.md). General UDS services
+for dashboard integration remain [planned](docs/ble-gateway-design.md).
 
 Varstore supports int32 values, observation ages, validity and independent force overlays. A force changes consumer reads without overwriting producer data. The web browser shows 14 signals per page. Internal measurement units are mV, mA, m°C, W and tenths of a percent; UDP/MQTT convert to user units.
 

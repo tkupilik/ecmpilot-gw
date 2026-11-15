@@ -363,7 +363,7 @@ esp_err_t gw_gvret_start(void)
   if (setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes)) != 0 ||
       !Nonblocking(listener) || bind(listener, (struct sockaddr *)&address, sizeof(address)) != 0 || listen(listener, 1) != 0)
     goto fail;
-  if (xTaskCreatePinnedToCore(GvretTask, "gvret", 6144, NULL, 3, NULL, GW_NETWORK_CORE) != pdPASS)
+  if (xTaskCreatePinnedToCore(GvretTask, "gvret", 4096, NULL, 3, NULL, GW_NETWORK_CORE) != pdPASS)
   {
     last_error = ENOMEM;
     goto close_listener;

@@ -4,7 +4,9 @@ idf_component_register(SRCS "main.cpp" "console.cpp" "settings.c" "network.cpp" 
         nvs_flash esp_http_server app_update json mqtt esp_app_format esp_system lwip driver esp_pm esp_hw_support espressif__mdns bt
     EMBED_TXTFILES "web/index.html" "web/qrcodegen.js")
 target_sources(${COMPONENT_LIB} PRIVATE "power.cpp" "power_policy.c" "low_power.c" "retained_log.c" "auto_refresh.c" "ha_settings.c" "discovery.c" "vehicle_clock.c" "charge_schedule.c")
-target_sources(${COMPONENT_LIB} PRIVATE "elm327.c" "elm327.cpp" "elm_protocol.c" "obd_snapshot.c")
+target_sources(${COMPONENT_LIB} PRIVATE "elm327.c" "elm327.cpp" "elm_protocol.c" "obd_snapshot.c" "obd_session.c" "diagnostic_queue.c")
 target_sources(${COMPONENT_LIB} PRIVATE "json_writer.c" "mqtt_fixed_outbox.c")
 # ESP-MQTT's documented custom-outbox hook uses this versioned private interface.
 target_include_directories(${COMPONENT_LIB} PRIVATE "$ENV{IDF_PATH}/components/mqtt/esp-mqtt/lib/include")
+
+target_sources(${COMPONENT_LIB} PRIVATE "ble_frame.c" "ble_gateway.cpp")

@@ -12,13 +12,14 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-// Single owner: UDP task on CPU0. No sockets or ESP APIs in the codec.
+// Single owner: gateway_io task on CPU0, shared by UDP/BLE/MQTT.
+// No sockets or ESP APIs in the codec.
 void gw_udp_protocol_init(const char *gateway, const char *boot, const char *firmware);
 void gw_udp_protocol_tick(uint64_t now_ms);
 // Returns response length, or zero to drop. Output needs MAX_BYTES + 1 bytes.
 size_t gw_udp_protocol_handle(const char *request, size_t length, uint64_t now_ms,
                               char response[GW_UDP_MAX_BYTES + 1]);
-// MQTT requests are queued to the same UDP owner; never call these from the
+// MQTT requests are queued to the same protocol owner; never call these from the
 // MQTT callback/publisher task. The boot ID is immutable after startup init.
 const char *gw_udp_protocol_boot_id(void);
 size_t gw_udp_protocol_mqtt_handle(const char *request, size_t length, bool retained,

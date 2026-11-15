@@ -2,6 +2,48 @@
 
 ## Unreleased - 2026-11-13 (firmware 0.6.0)
 
+- Add gateway-owned AP configuration through the shared UDP/BLE protocol: enable,
+  network name, password and automatic shutdown on a station connection. Preserve
+  existing credentials on upgrade and apply AP-only edits without restarting the
+  gateway, station connection, BLE transport or vehicle. Keep network selection
+  and phone transport priorities unchanged.
+
+- Suppress Wi-Fi driver and AP DHCP informational chatter; retain warnings,
+  errors and application network state logs. Log phone BLE advertising readiness
+  and rate-limit advertising failure diagnostics to one warning per ten seconds.
+
+- Change HSCAN `0x543` remaining/total battery energy to 43 Wh/raw in the DBC,
+  generator and gateway decoder, replacing 32 Wh/raw. Keep varstore Wh and
+  phone/MQTT kWh units. This vehicle override applies independently of the
+  extended flag; raw total 1009 now yields 43.387 kWh.
+
+- Fix a BLE partial-request timeout race: an owner tick captured before a new
+  fragment could underflow the unsigned age calculation, discard the fragment
+  and reject the next write with ATT error 14. Guard against older tick values
+  and log the rejection reason or an actual incomplete-request timeout.
+
+- Add app/Android Auto OBD leases: five-second renewals, 30-second expiry, retained ELM initialization and live passive HSCAN sampling. Preserve one-shot refresh sampling without a session.
+- Prepare a fixed four-slot diagnostic queue with deduplication and acknowledged results; no general UDS wire service or automatic UDS reads yet.
+
+- 2026-11-14: document the companion app's revised transport policy: Wi-Fi/UDP
+  first, BLE only on network failure, passive UDP recovery checks every five
+  seconds while using BLE, and BLE release after returning to UDP. No gateway
+  firmware change is required for this policy.
+
+- Reduce task stacks to HTTP 6 KiB, GVRET 4 KiB and MQTT client 4 KiB. Replace
+  the default CAN alert waiter with nonblocking polling in the 2 ms CAN tick;
+  retain the optional waiter in source. Stream Tasks diagnostics through a fixed
+  1 KiB buffer without a cJSON tree or full-response allocation.
+
+- Add the phone BLE transport beside UDP/MQTT, sharing the protocol and retained
+  action receipts. Retain one NimBLE host for phone peripheral and ELM central
+  links; application framing buffers and task stacks use static storage. Automatic
+  phone discovery and connection were confirmed on hardware on 2026-11-13.
+
+- Document the implemented phone BLE and ELM data paths, shared adapter ownership
+  and planned dashboard UDS services. Distinguish confirmed phone connection from
+  combined-link scenarios that still require hardware validation.
+
 - Remove candidate suffixes from vehicle-validated OBD observations, including
   varstore current `obd.current_ma`, without changing variable IDs or MQTT keys.
   Suggest one decimal place for all temperatures; retain three for cell voltages.

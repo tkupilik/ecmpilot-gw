@@ -7,10 +7,17 @@
 static char body[262144];
 static size_t used;
 static int calls, largest, ended, fail_at;
+void gw_test_http_unlocked(void);
+
+void gw_test_http_chunks_reset(int fail_chunk)
+{
+    used = 0; calls = largest = ended = 0; fail_at = fail_chunk; body[0] = 0;
+}
 
 esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *data, int length)
 {
     (void)request;
+    gw_test_http_unlocked();
     ++calls;
     if (fail_at == calls) return ESP_FAIL;
     if (!data && length == 0) { ++ended; return ESP_OK; }
@@ -23,7 +30,7 @@ esp_err_t httpd_resp_send_chunk(httpd_req_t *request, const char *data, int leng
 }
 int gw_test_vars(int fail_chunk)
 {
-    used = 0; calls = largest = ended = 0; fail_at = fail_chunk; body[0] = 0;
+    gw_test_http_chunks_reset(fail_chunk);
     httpd_resp_set_status(NULL, "200 OK");
     return gw_vars_get(NULL);
 }

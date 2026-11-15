@@ -10,7 +10,7 @@ $json = Join-Path $IdfPath 'components/json/cJSON'
 if ($LASTEXITCODE) { throw 'MSVCRT import library failed.' }
 $flags = @('--target=x86_64-pc-windows-msvc','-std=c11','-ffreestanding','-fno-builtin','-fno-stack-protector','-O2','-DCJSON_HIDE_SYMBOLS',"-I$PSScriptRoot/host/include", "-I$projectRoot/main", "-I$projectRoot/components/varstore/include", "-I$projectRoot/components/protothreads/include", "-I$json", "-I$IdfPath/components/mqtt/esp-mqtt/lib/include",'-c')
 $sources = @('main/power_policy.c','tests/host/power_adapter.c','components/varstore/varstore.c','main/process_data.c','main/can_rx_data.c','main/can_decode.c','main/can_hs1_decode.c','main/can_info_decode.c','main/can_wake.c','main/vehicle_data.c','main/vehicle_control.c','main/ha_telemetry.c','main/gvret_protocol.c','main/vars_http.c','main/udp_protocol.c','main/settings.c','main/log_buffer.c','main/retained_log.c','main/log_capture.c','main/task_stats.c','tests/host/clock.c','tests/host/settings_storage.c','tests/host/log_sink.c','tests/host/task_snapshot.c','tests/host/vars_http_sink.c')
-$sources = @('main/json_writer.c','main/mqtt_fixed_outbox.c','main/elm327.c','main/elm_protocol.c','main/obd_snapshot.c','main/vehicle_clock.c','main/charge_schedule.c','main/auto_refresh.c','main/ha_settings.c','main/low_power.c') + $sources
+$sources = @('main/obd_session.c','main/diagnostic_queue.c','main/ble_frame.c','main/json_writer.c','main/mqtt_fixed_outbox.c','main/elm327.c','main/elm_protocol.c','main/obd_snapshot.c','main/vehicle_clock.c','main/charge_schedule.c','main/auto_refresh.c','main/ha_settings.c','main/low_power.c') + $sources
 $objects = @()
 foreach ($source in $sources) {
     $object = Join-Path $out ((Split-Path $source -Leaf) + '.obj')
@@ -24,7 +24,9 @@ $exports = @('gw_vehicle_control_init','gw_vehicle_control_tick','gw_vehicle_con
 $exports += @('gw_power_policy_init','gw_power_policy_tick','gw_power_request','gw_test_power_reset','gw_test_power_fail','gw_test_power_value','gw_process_data_manual') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_gvret_protocol_reset','gw_gvret_protocol_feed') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_charge_schedule_init','gw_charge_schedule_tick','gw_charge_schedule_blocks_sleep','gw_vehicle_clock_read','gw_vehicle_clock_receive') | ForEach-Object { '/export:' + $_ }
+$exports += @('gw_obd_session_active','gw_obd_session_update','gw_diag_enqueue','gw_diag_next','gw_diag_complete','gw_diag_ack','gw_diag_cancel_plan','gw_elm_live_active','gw_elm_live_poll') | ForEach-Object { '/export:' + $_ }
 $exports += '/export:gw_auto_refresh_init'
+$exports += @('gw_ble_frame_reset','gw_ble_frame_expire','gw_ble_frame_feed','gw_ble_frame_encode') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_elm_init','gw_elm_save','gw_elm_request','gw_elm_json','gw_elm_response_reset','gw_elm_response_feed','gw_elm_response_ok','gw_elm_response_identified','gw_elm_adapter_error','gw_elm_temperature') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_elm_monitor_feed','gw_elm_hscan_temperature') | ForEach-Object { '/export:' + $_ }
 $exports += @('outbox_init','outbox_enqueue','outbox_get','outbox_dequeue','outbox_delete_item','outbox_item_get_data','outbox_delete','outbox_set_pending','outbox_item_get_pending','outbox_set_tick','outbox_delete_single_expired','outbox_delete_expired','outbox_get_size','outbox_delete_all_items','outbox_destroy','gw_mqtt_outbox_reserved_bytes','gw_mqtt_outbox_full_count') | ForEach-Object { '/export:' + $_ }
@@ -44,6 +46,7 @@ $exports += @('gw_can_rx_data_init','gw_can_rx_accept','gw_can_rx_publish_health
 $exports += @('gw_log_reset_reason','gw_log_reset_name','gw_retained_log_boot','gw_retained_log_read','gw_retained_log_count','gw_test_reset_reason') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_log_buffer_reset','gw_log_buffer_append','gw_log_buffer_read','gw_log_start','gw_log_boot_id','gw_test_log_emit','gw_test_log_calls') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_test_tasks','gw_test_tasks_status','gw_test_tasks_errors') | ForEach-Object { '/export:' + $_ }
+$exports += '/export:gw_test_tasks_result'
 $exports += @('gw_test_vars','gw_test_vars_body','gw_test_vars_chunks','gw_test_vars_max_chunk','gw_test_vars_ended','varstore_init','cJSON_InitHooks') | ForEach-Object { '/export:' + $_ }
 & "$toolBin/lld-link.exe" /dll /noentry /nodefaultlib /machine:x64 "/out:$out/udp-test.dll" @exports @objects "$out/cJSON.obj" "$out/msvcrt.lib"
 if ($LASTEXITCODE) { throw 'Protocol test library link failed.' }

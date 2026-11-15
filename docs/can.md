@@ -1,7 +1,7 @@
 # CAN input and process-data architecture
 
 Current configuration: **INFO, 125000 bit/s, normal mode**, Waveshare ESP32-S3-RS485-CAN,
-**TX GPIO15 / RX GPIO16**, firmware version unchanged at 0.5.0. The GPIO wake-up
+**TX GPIO15 / RX GPIO16**, firmware 0.6.0. The GPIO wake-up
 experiment has been removed, including its web/API controls and varstore signals.
 
 ## Process boundary
@@ -41,17 +41,21 @@ BSD runtime. No `components/ufrm` dependency or LCD GPIO mapping is imported.
 | Worker/resource | Configuration |
 | --- | --- |
 | `CanTask` | CPU1, priority 5, static 4096-byte stack |
-| `canAlert` | CPU1, priority 6, 3072-byte stack |
+| `canAlert` | Disabled by default; optional CPU1 waiter, priority 6, 3072-byte stack |
 | TWAI installation/IRQ | CPU1, level 1, IRAM driver interrupt |
 | `Tmr Svc` | CPU1, priority 24; callback only notifies the process |
 | Physical mode | INFO normal (default); optional HSCAN1 listen-only; TX queue0, single-shot, accept all RX IDs |
 | SDK RX queue | 128 frames |
-| RX processing | At most 64 frames per notification; 10 ms timer fallback |
+| RX processing | At most 64 frames per 2 ms timer tick; nonblocking alert polling |
 | Health publication | Every 500 ms |
 
-The alert task waits on SDK notifications and signals TaskCan; it does not
-decode frames or access sockets. TaskCan owns the TWAI v2 handle, driver state
-changes, receive loop and decoder. Bus-off/recovery is serviced by the CAN task.
+TaskCan reads TWAI alerts with a zero timeout on each 2 ms tick, then drains RX
+and services its TX mailbox. There is no separate alert-task stack in the default
+build. The optional waiter remains in `main/task_can.cpp`, controlled by
+`CAN_ALERT_TASK_ENABLED`; enabling it switches alert collection back to that task
+without adding a second reader. The timer continues to service RX/TX in either mode.
+TaskCan owns the TWAI v2 handle, driver state changes, receive loop and decoder.
+Bus-off/recovery is serviced by the CAN task.
 Initialization failure publishes a fault while web/UDP diagnostics remain usable.
 IRAM interrupt support does not make finite RX queues lossless during CPU stalls.
 

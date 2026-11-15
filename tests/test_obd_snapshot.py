@@ -49,11 +49,27 @@ class ObdSnapshotTests(unittest.TestCase):
     def test_captured_energy_cell_soh_frames_use_dbc_units(self):
         # logs/obd_hscan1.csv; physical energy interpretation remains a candidate.
         self.assertTrue(self.publish(0x543,'49617E20'))
-        self.values(energy_remaining_wh=18784,energy_total_wh=32288)
+        self.values(energy_remaining_wh=25241,energy_total_wh=43387)
         self.assertTrue(self.publish(0x5A3,'1C780C3C500A3BB0'))
         self.values(cell_min_mv=3820,cell_max_mv=3860,cell_spread_mv=40,insulation_kohm=7288)
         self.assertTrue(self.publish(0x454,'0C40AB76C0002020'))
         self.values(soh_capacity_pct=91,soh_resistance_pct=91)
+
+    def test_energy_scale_matches_dbc_and_phone_values_independently_of_extended_flag(self):
+        import cantools
+        from test_udp import ROOT
+        message = cantools.database.load_file(str(ROOT/'dbc/opel_corsa_e_hscan1.dbc'), encoding='utf-8', strict=True).get_message_by_frame_id(0x543)
+        # Heating capture: raw remaining 707, total 1009. The local scale also
+        # applies when the documented extended flag differs from the capture.
+        for wire in ['58617E20', '58717E20']:
+            self.assertTrue(self.publish(0x543, wire))
+            self.values(energy_remaining_wh=30401, energy_total_wh=43387)
+            decoded = message.decode(bytes.fromhex(wire))
+            self.assertEqual(30401, decoded['BmsRemainingBatteryEnergy'])
+            self.assertEqual(43387, decoded['BmsTotalBatteryEnergy'])
+            page = self.g.call(self.g.request('obd.get', {'page': 0}))['obd']['readings']
+            self.assertEqual(30.401, page['energy_remaining_kwh']['value'])
+            self.assertEqual(43.387, page['energy_total_kwh']['value'])
 
     def test_captured_temperatures_and_hvac_without_inventing_power(self):
         for id,data in [(0x583,'0D00302000366C'),(0x522,'3E00004030000FFE'),
@@ -118,7 +134,7 @@ class ObdSnapshotTests(unittest.TestCase):
             self.assertFalse(self.publish(id,'FF'*n))
         self.assertFalse(self.publish(0x543,'FFFF7E20'))  # remaining above total
         self.assertFalse(self.publish(0x583,'0D00FF2000366C'))
-        self.values(energy_remaining_wh=18784,battery_min_mc=8000)
+        self.values(energy_remaining_wh=25241,battery_min_mc=8000)
         diagnostics=json.loads(self.ha.diagnostics())['age_s']
         self.assertEqual(123,diagnostics['obd_energy_remaining_kwh'])
         self.assertEqual(123,diagnostics['obd_battery_min_c'])
@@ -175,8 +191,8 @@ class ObdSnapshotTests(unittest.TestCase):
         self.publish(0x543,'49617E20');self.publish(0x583,'0D00302000366C')
         self.publish(0x56E,'F42119000000')  # 281 raw -> 28.1 A candidate
         state=json.loads(self.ha.state())
-        self.assertEqual(18.784,state['obd_energy_remaining_kwh'])
-        self.assertEqual(32.288,state['obd_energy_total_kwh'])
+        self.assertEqual(25.241,state['obd_energy_remaining_kwh'])
+        self.assertEqual(43.387,state['obd_energy_total_kwh'])
         self.assertEqual(8,state['obd_battery_min_c'])
         self.assertEqual(28.1,state['obd_compressor_current_a'])
         self.lib.gw_ha_entity_key.restype=c.c_char_p

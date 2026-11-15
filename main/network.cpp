@@ -43,6 +43,9 @@ class Network final : public Rntm::Process {
     bool setup_ap = false;
     bool setup_ap_allowed = false;
     bool setup_ap_auto_off = true;
+    gw_ap_config_t ap_config{};
+    int64_t ap_retry_at = 0;
+    uint32_t ap_changes = 0;
     int64_t scan_at = 0;
     int64_t connect_at = 0;
     int64_t offline_since = 0;
@@ -85,6 +88,10 @@ class Network final : public Rntm::Process {
     esp_err_t InitWifi()
     {
         configASSERT(xPortGetCoreID() == GW_NETWORK_CORE);
+        // Keep driver chatter and repeated AP DHCP leases out of the bounded
+        // dashboard log. Network state changes still use our "network" tag.
+        esp_log_level_set("wifi", ESP_LOG_WARN);
+        esp_log_level_set("esp_netif_lwip", ESP_LOG_WARN);
         ESP_RETURN_ON_ERROR(esp_netif_init(), "network", "netif init");
         ESP_RETURN_ON_ERROR(esp_event_loop_create_default(), "network", "event loop");
         station = esp_netif_create_default_wifi_sta();
@@ -100,8 +107,10 @@ class Network final : public Rntm::Process {
         uint8_t mac[6];
         ESP_RETURN_ON_ERROR(esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP), "network", "mac");
         wifi_config_t ap{};
-        snprintf(reinterpret_cast<char *>(ap.ap.ssid), sizeof(ap.ap.ssid),
-                 "eCMPilot-%02X%02X%02X", mac[3], mac[4], mac[5]);
+        char ssid[GW_SSID_SIZE];
+        gw_ap_ssid_get(ssid);
+        memcpy(ap.ap.ssid, ssid, strlen(ssid));
+        ap.ap.ssid_len = strlen(ssid);
         char password[GW_AP_PASSWORD_SIZE]{};
         nvs_handle_t nvs;
         ESP_RETURN_ON_ERROR(nvs_open("gateway", NVS_READWRITE, &nvs), "network", "ap nvs");
@@ -123,11 +132,13 @@ class Network final : public Rntm::Process {
         ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_APSTA), "network", "mode");
         ESP_RETURN_ON_ERROR(esp_wifi_set_config(WIFI_IF_AP, &ap), "network", "ap config");
         portENTER_CRITICAL(&status_lock);
-        strlcpy(status.ap_ssid, reinterpret_cast<char *>(ap.ap.ssid), sizeof(status.ap_ssid));
+        strlcpy(status.ap_ssid, ssid, sizeof(status.ap_ssid));
         portEXIT_CRITICAL(&status_lock);
-        ESP_LOGI("network", "Setup AP: %s", ap.ap.ssid);
+        ESP_LOGI("network", "Setup AP: %s", ssid);
         // Keep the serial credential announcement outside the web log capture.
         printf("Setup AP password: %s\n", password);
+        ESP_RETURN_ON_ERROR(gw_ap_config_get(&ap_config), "network", "AP settings");
+        ap_changes = gw_ap_change_count();
         gw_settings_get(&settings);
         setup_ap_allowed = gw_ap_enabled_get();
         setup_ap_auto_off = gw_ap_auto_off_get();
@@ -151,10 +162,49 @@ class Network final : public Rntm::Process {
         return ESP_OK;
     }
 
+    esp_err_t ConfigureAp(const gw_ap_config_t &config)
+    {
+        wifi_config_t ap{};
+        memcpy(ap.ap.ssid, config.ssid, strlen(config.ssid));
+        ap.ap.ssid_len = strlen(config.ssid);
+        memcpy(ap.ap.password, config.password, strlen(config.password));
+        ap.ap.authmode = WIFI_AUTH_WPA2_PSK;
+        ap.ap.max_connection = 2;
+        ap.ap.channel = 1;
+        return esp_wifi_set_config(WIFI_IF_AP, &ap);
+    }
+    void UpdateAp()
+    {
+        const uint32_t changes = gw_ap_change_count();
+        if (changes == ap_changes || esp_timer_get_time() < ap_retry_at) return;
+        gw_ap_config_t saved{};
+        if (gw_ap_config_get(&saved) != ESP_OK) return;
+        setup_ap_allowed = saved.enabled;
+        setup_ap_auto_off = saved.auto_off;
+        if (!setup_ap_allowed || (connected && setup_ap_auto_off)) DisableSetupAp();
+        if (setup_ap && ConfigureAp(saved) != ESP_OK) {
+            ESP_LOGW("network", "AP settings could not be applied; retrying");
+            ap_retry_at = esp_timer_get_time() + 5000000;
+            return;
+        }
+        ap_config = saved;
+        ap_changes = changes;
+        portENTER_CRITICAL(&status_lock);
+        strlcpy(status.ap_ssid, saved.ssid, sizeof(status.ap_ssid));
+        portEXIT_CRITICAL(&status_lock);
+        // AP-only edits leave STA selection and the phone BLE link intact.
+        if (!connected && !settings.count) EnableSetupAp();
+        ESP_LOGI("network", "AP settings updated");
+    }
+
     void EnableSetupAp()
     {
         if (!setup_ap_allowed || setup_ap) return;
         if (esp_wifi_set_mode(WIFI_MODE_APSTA) != ESP_OK) return;
+        if (ConfigureAp(ap_config) != ESP_OK) {
+            (void)esp_wifi_set_mode(WIFI_MODE_STA);
+            return;
+        }
         setup_ap = true;
         portENTER_CRITICAL(&status_lock);
         status.setup_ap = true;
@@ -346,6 +396,7 @@ class Network final : public Rntm::Process {
         }
         if (signal == SIG_USER + 1) {
             const int64_t now = esp_timer_get_time();
+            UpdateAp();
             if (!setup_ap_allowed || (connected && setup_ap_auto_off)) DisableSetupAp();
             else if (!connected && now - offline_since >= 30000000) EnableSetupAp();
             if (connecting && now - connect_at >= 20000000) esp_wifi_disconnect();

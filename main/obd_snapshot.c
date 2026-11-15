@@ -49,8 +49,10 @@ bool gw_obd_publish(uint16_t id, const uint8_t *d, size_t dlc)
     case 0x543: {
         unsigned remaining = motorola(d,7,11), total = motorola(d,23,11);
         if (!total || total > 2045 || remaining > total) break;
-        varstore_write(GW_VAR_OBD_ENERGY_REMAINING_WH, (int32_t)remaining * 32);
-        varstore_write(GW_VAR_OBD_ENERGY_TOTAL_WH, (int32_t)total * 32);
+        // Vehicle-specific scale selected from the PSA extended-energy layout.
+        // Apply 43 Wh/raw to this DLC4 variant regardless of its flag bit.
+        varstore_write(GW_VAR_OBD_ENERGY_REMAINING_WH, (int32_t)remaining * 43);
+        varstore_write(GW_VAR_OBD_ENERGY_TOTAL_WH, (int32_t)total * 43);
         observed = true;
         break;
     }

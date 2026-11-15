@@ -25,6 +25,8 @@ const char *const TAG = "task_can";
 constexpr gpio_num_t TX_GPIO = GW_CAN_TX_GPIO;
 constexpr gpio_num_t RX_GPIO = GW_CAN_RX_GPIO;
 constexpr unsigned RX_BATCH = 64;
+// Keep the optional waiter available; the default owner polls every 2 ms.
+constexpr bool CAN_ALERT_TASK_ENABLED = false;
 }
 
 // -----------------------------------------------------------------------------
@@ -91,7 +93,7 @@ int TaskCan::Init()
                  GW_CAN_IS_INFO ? "normal; configurable wake; no version TX" : "listen-only; no CAN TX");
 #endif
     PublishHealth();
-    m_timer.Set(SIG_TMR, 10000); // 10 ms fallback; timer callback only sends a signal.
+    m_timer.Set(SIG_TMR, 2000); // 2 ms polling; timer callback only sends a signal.
     return 0;
 }
 
@@ -165,6 +167,7 @@ esp_err_t TaskCan::OpenCan()
 
 esp_err_t TaskCan::StartAlerts()
 {
+    if (!CAN_ALERT_TASK_ENABLED) return ESP_OK;
     if (!m_alertStopped.load()) return ESP_OK;
     m_alertStop.store(false);
     m_alertStopped.store(false);
@@ -270,8 +273,14 @@ void TaskCan::CanAlertTask(void *par)
 
 void TaskCan::OnAlerts()
 {
-    uint32_t alerts = m_alerts.exchange(0);
     if (!m_driver) return;
+    uint32_t alerts = m_alerts.exchange(0);
+    if (!CAN_ALERT_TASK_ENABLED) {
+        uint32_t polled = 0;
+        const esp_err_t error = twai_read_alerts_v2(m_driver, &polled, 0);
+        if (error == ESP_OK) alerts |= polled;
+        else if (error != ESP_ERR_TIMEOUT) m_health.error = error;
+    }
     if (alerts & TWAI_ALERT_BUS_OFF) {
         ESP_LOGW(TAG, "CAN bus-off; initiating recovery");
         m_health.error = twai_initiate_recovery_v2(m_driver);

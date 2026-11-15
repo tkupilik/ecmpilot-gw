@@ -661,7 +661,7 @@ esp_err_t gw_web_start(void)
     configASSERT(xPortGetCoreID() == GW_NETWORK_CORE);
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.core_id = GW_NETWORK_CORE;
-    config.stack_size = 10240;
+    config.stack_size = 6144;
     config.recv_wait_timeout = 10;
     // HTTP uses another three internal/control sockets. Leave space for
     // GVRET listener+client, UDP, MQTT, DNS and transient/rejected connections.

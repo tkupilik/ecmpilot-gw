@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "task_stats.h"
 #include "log_buffer.h"
+#include "json_writer.h"
 #include <stdbool.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include "cJSON.h"
 #include "esp_heap_caps.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -31,6 +30,7 @@ typedef struct {
 // Owned by the single HTTP server task; never allocated on its stack.
 static TaskStatus_t snapshot[TASK_CAPACITY];
 static task_row_t rows[TASK_CAPACITY];
+static char output[1024];
 
 static const uint32_t heap_caps[] = {
     MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT,
@@ -40,25 +40,22 @@ static const uint32_t heap_caps[] = {
 static const char *const heap_names[] = {"Internal RAM", "Internal DMA RAM", "PSRAM"};
 #define HEAP_COUNT (sizeof(heap_caps) / sizeof(heap_caps[0]))
 
-static bool add_heap_info(cJSON *json, const multi_heap_info_t *heaps)
+static esp_err_t flush(httpd_req_t *request, gw_json_writer_t *writer)
 {
-    cJSON *array = cJSON_AddArrayToObject(json, "heap");
-    if (!array) return false;
-    for (size_t i = 0; i < HEAP_COUNT; ++i) {
-        const multi_heap_info_t *info = &heaps[i];
-        cJSON *item = cJSON_CreateObject();
-        if (!item) return false;
-        bool ok = cJSON_AddStringToObject(item, "name", heap_names[i]) &&
-            cJSON_AddNumberToObject(item, "total_bytes", info->total_free_bytes + info->total_allocated_bytes) &&
-            cJSON_AddNumberToObject(item, "allocated_bytes", info->total_allocated_bytes) &&
-            cJSON_AddNumberToObject(item, "free_bytes", info->total_free_bytes) &&
-            cJSON_AddNumberToObject(item, "minimum_free_bytes", info->minimum_free_bytes) &&
-            cJSON_AddNumberToObject(item, "largest_free_block_bytes", info->largest_free_block) &&
-            cJSON_AddNumberToObject(item, "free_blocks", info->free_blocks);
-        if (ok) ok = cJSON_AddItemToArray(array, item);
-        if (!ok) { cJSON_Delete(item); return false; }
-    }
-    return true;
+    if (writer->failed) return ESP_FAIL;
+    const size_t length = gw_json_finish(writer);
+    const esp_err_t result = length ? httpd_resp_send_chunk(request, output, (int)length) : ESP_OK;
+    gw_json_init(writer, output, sizeof(output));
+    return result;
+}
+
+static esp_err_t reserve_row(httpd_req_t *request, gw_json_writer_t *writer)
+{
+    // One escaped task name plus all scalar fields fits within this bound.
+    // Flush only between objects; the client receives one continuous JSON document.
+    const size_t reserve = 512 + 6 * configMAX_TASK_NAME_LEN;
+    _Static_assert(512 + 6 * configMAX_TASK_NAME_LEN < sizeof(output), "Task row must fit the fixed JSON buffer");
+    return writer->capacity - writer->used <= reserve ? flush(request, writer) : ESP_OK;
 }
 
 static const char *state_name(eTaskState state)
@@ -111,49 +108,63 @@ esp_err_t gw_tasks_get(httpd_req_t *request)
     prvReleaseKernelLock();
     if (!count) return error(request, "503 Service Unavailable", "Task snapshot capacity exceeded (64 tasks)");
 
-    // No kernel lock here. Sample before allocating this response's JSON tree.
+    // No kernel lock here. Serialization and HTTP use fixed storage only.
     // These capability views overlap: internal DMA is a subset of internal RAM.
     multi_heap_info_t heaps[HEAP_COUNT];
     for (size_t i = 0; i < HEAP_COUNT; ++i) heap_caps_get_info(&heaps[i], heap_caps[i]);
 
-    cJSON *json = cJSON_CreateObject();
-    cJSON *tasks = cJSON_CreateArray();
-    if (!json || !tasks) { cJSON_Delete(json); cJSON_Delete(tasks); return error(request, "500 Internal Server Error", "Out of memory"); }
-    if (!cJSON_AddItemToObject(json, "tasks", tasks)) {
-        cJSON_Delete(tasks); cJSON_Delete(json);
-        return error(request, "500 Internal Server Error", "Out of memory");
+    esp_err_t result = httpd_resp_set_type(request, "application/json");
+    if (result != ESP_OK) return result;
+    result = httpd_resp_set_hdr(request, "Cache-Control", "no-store");
+    if (result != ESP_OK) return result;
+    gw_json_writer_t writer;
+    gw_json_init(&writer, output, sizeof(output));
+    gw_json_raw(&writer, "{");
+    gw_json_string_field(&writer, "boot", gw_log_boot_id());
+    gw_json_integer_field(&writer, "sampled_us", sampled_us);
+    gw_json_integer_field(&writer, "cores", 2);
+    gw_json_integer_field(&writer, "capacity", TASK_CAPACITY);
+    gw_json_raw(&writer, ",\"heap\":[");
+    for (size_t i = 0; i < HEAP_COUNT; ++i) {
+        result = reserve_row(request, &writer);
+        if (result != ESP_OK) return result;
+        const multi_heap_info_t *info = &heaps[i];
+        gw_json_raw(&writer, i ? ",{": "{");
+        gw_json_string_field(&writer, "name", heap_names[i]);
+        gw_json_integer_field(&writer, "total_bytes", info->total_free_bytes + info->total_allocated_bytes);
+        gw_json_integer_field(&writer, "allocated_bytes", info->total_allocated_bytes);
+        gw_json_integer_field(&writer, "free_bytes", info->total_free_bytes);
+        gw_json_integer_field(&writer, "minimum_free_bytes", info->minimum_free_bytes);
+        gw_json_integer_field(&writer, "largest_free_block_bytes", info->largest_free_block);
+        gw_json_integer_field(&writer, "free_blocks", info->free_blocks);
+        gw_json_raw(&writer, "}");
     }
-    bool ok = true;
-    ok = ok && cJSON_AddStringToObject(json, "boot", gw_log_boot_id()) &&
-        cJSON_AddNumberToObject(json, "sampled_us", (double)sampled_us) &&
-        cJSON_AddNumberToObject(json, "cores", 2) &&
-        cJSON_AddNumberToObject(json, "capacity", TASK_CAPACITY) &&
-        add_heap_info(json, heaps);
-    for (UBaseType_t i = 0; ok && i < count; ++i) {
+    gw_json_raw(&writer, "],\"tasks\":[");
+    for (UBaseType_t i = 0; i < count; ++i) {
+        result = reserve_row(request, &writer);
+        if (result != ESP_OK) return result;
         const task_row_t *row = &rows[i];
         char address[2 + sizeof(uintptr_t) * 2 + 1];
         snprintf(address, sizeof(address), "0x%08lx", (unsigned long)row->stack_base);
-        cJSON *item = cJSON_CreateObject();
-        if (!item) { ok = false; break; }
-        ok = cJSON_AddNumberToObject(item, "id", row->id) &&
-            cJSON_AddStringToObject(item, "name", row->name) &&
-            cJSON_AddStringToObject(item, "state", state_name(row->state)) &&
-            cJSON_AddNumberToObject(item, "priority", row->priority) &&
-            cJSON_AddNumberToObject(item, "base_priority", row->base_priority) &&
-            (row->core == tskNO_AFFINITY ? cJSON_AddNullToObject(item, "core") : cJSON_AddNumberToObject(item, "core", row->core)) &&
-            (row->idle_core < 0 ? cJSON_AddNullToObject(item, "idle_core") : cJSON_AddNumberToObject(item, "idle_core", row->idle_core)) &&
-            cJSON_AddNumberToObject(item, "runtime_us", (double)row->runtime_us) &&
-            cJSON_AddNumberToObject(item, "stack_min_free_bytes", row->stack_min_free_bytes) &&
-            cJSON_AddStringToObject(item, "stack_base", address);
-        if (ok) ok = cJSON_AddItemToArray(tasks, item);
-        if (!ok) cJSON_Delete(item);
+        gw_json_raw(&writer, i ? ",{": "{");
+        gw_json_integer_field(&writer, "id", row->id);
+        gw_json_string_field(&writer, "name", row->name);
+        gw_json_string_field(&writer, "state", state_name(row->state));
+        gw_json_integer_field(&writer, "priority", row->priority);
+        gw_json_integer_field(&writer, "base_priority", row->base_priority);
+        gw_json_key(&writer, "core");
+        if (row->core == tskNO_AFFINITY) gw_json_raw(&writer, "null");
+        else gw_json_scaled(&writer, row->core, 1);
+        gw_json_key(&writer, "idle_core");
+        if (row->idle_core < 0) gw_json_raw(&writer, "null");
+        else gw_json_scaled(&writer, row->idle_core, 1);
+        gw_json_integer_field(&writer, "runtime_us", row->runtime_us);
+        gw_json_integer_field(&writer, "stack_min_free_bytes", row->stack_min_free_bytes);
+        gw_json_string_field(&writer, "stack_base", address);
+        gw_json_raw(&writer, "}");
     }
-    char *text = ok ? cJSON_PrintUnformatted(json) : NULL;
-    cJSON_Delete(json);
-    if (!text) return error(request, "500 Internal Server Error", "Out of memory");
-    httpd_resp_set_type(request, "application/json");
-    httpd_resp_set_hdr(request, "Cache-Control", "no-store");
-    esp_err_t result = httpd_resp_sendstr(request, text);
-    free(text);
-    return result;
+    gw_json_raw(&writer, "]}");
+    result = flush(request, &writer);
+    if (result != ESP_OK) return result;
+    return httpd_resp_send_chunk(request, NULL, 0);
 }

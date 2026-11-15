@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "elm327.h"
+#include "obd_session.h"
 #include "process_data.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -13,6 +14,7 @@ typedef struct {
 } config_t;
 static config_t saved;
 static SemaphoreHandle_t lock;
+static gw_obd_session_t live;
 
 static int32_t raw(size_t id)
 {
@@ -44,6 +46,7 @@ esp_err_t gw_elm_init(void)
     if (!lock) lock = xSemaphoreCreateMutex();
     if (!lock) return ESP_ERR_NO_MEM;
     saved = (config_t){1, 1, 0, 0, 0};
+    memset(&live, 0, sizeof(live));
     nvs_handle_t handle;
     esp_err_t error = nvs_open("elm327", NVS_READONLY, &handle);
     if (error == ESP_OK) {
@@ -135,7 +138,7 @@ esp_err_t gw_elm_save(const cJSON *json, const char **reason)
 
 static esp_err_t request_locked(int operation)
 {
-    if (operation != GW_ELM_SCAN && operation != GW_ELM_READ_TEMPERATURE && operation != GW_ELM_LISTEN_HSCAN && operation != GW_ELM_SNAPSHOT) return ESP_ERR_INVALID_ARG;
+    if (operation != GW_ELM_SCAN && operation != GW_ELM_READ_TEMPERATURE && operation != GW_ELM_LISTEN_HSCAN && operation != GW_ELM_SNAPSHOT && operation != GW_ELM_LIVE) return ESP_ERR_INVALID_ARG;
     esp_err_t error = ESP_ERR_INVALID_STATE;
     if (!busy() && !raw(GW_VAR_OTA_ACTIVE) &&
         raw(GW_VAR_REQUEST_PWR_GENERATION) == raw(GW_VAR_PWR_COMPLETED) &&
@@ -188,6 +191,46 @@ void gw_elm_refresh_poll(void)
     }
     if (skip || admit) varstore_write(GW_VAR_ELM_SNAPSHOT_CONSUMED, event);
     xSemaphoreGive(lock);
+}
+
+bool gw_elm_live_active(uint64_t now_ms)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    bool active = gw_obd_session_active(&live, now_ms) && configured() &&
+        !raw(GW_VAR_OTA_ACTIVE) && !raw(GW_VAR_REQUEST_NETWORK_SUSPEND) &&
+        raw(GW_VAR_REQUEST_PWR_GENERATION) == raw(GW_VAR_PWR_COMPLETED);
+    xSemaphoreGive(lock);
+    return active;
+}
+
+void gw_elm_live_poll(uint64_t now_ms)
+{
+    xSemaphoreTake(lock, portMAX_DELAY);
+    bool active = gw_obd_session_active(&live, now_ms);
+    varstore_write(GW_VAR_ELM_LIVE_REQUESTED, active);
+    varstore_write(GW_VAR_ELM_LIVE_REMAINING_MS, active ? (int32_t)(live.expires - now_ms) : 0);
+    if (active) (void)request_locked(GW_ELM_LIVE);
+    xSemaphoreGive(lock);
+}
+
+esp_err_t gw_elm_live_save(const cJSON *args, const char *client, uint64_t now_ms, const char **reason)
+{
+    const cJSON *session = cJSON_GetObjectItemCaseSensitive(args, "session");
+    const cJSON *seq = cJSON_GetObjectItemCaseSensitive(args, "sequence");
+    const cJSON *active = cJSON_GetObjectItemCaseSensitive(args, "active");
+    *reason = "invalid_argument";
+    if (!cJSON_IsString(session) || strlen(session->valuestring) != 32 ||
+        !cJSON_IsNumber(seq) || seq->valuedouble < 1 || seq->valuedouble > UINT32_MAX ||
+        seq->valuedouble != (double)(uint32_t)seq->valuedouble || !cJSON_IsBool(active)) return ESP_ERR_INVALID_ARG;
+    for (unsigned i = 0; i < 32; ++i) {
+        char ch = session->valuestring[i];
+        if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f'))) return ESP_ERR_INVALID_ARG;
+    }
+    xSemaphoreTake(lock, portMAX_DELAY);
+    *reason = cJSON_IsTrue(active) && !configured() ? "adapter_not_configured" :
+        gw_obd_session_update(&live, client, session->valuestring, (uint32_t)seq->valuedouble, cJSON_IsTrue(active), now_ms);
+    xSemaphoreGive(lock);
+    return *reason ? ESP_ERR_INVALID_STATE : ESP_OK;
 }
 
 static void format_address(char text[18], uint32_t hi, uint32_t lo)

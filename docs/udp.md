@@ -1,6 +1,14 @@
-# Android UDP protocol
+# Android local protocol (UDP and BLE)
+
+BLE carries the same JSON requests through the shared protocol/receipt cache.
+See [phone BLE framing and transport selection](ble-phone-transport.md).
 
 ## OBD adapter and HSCAN observations
+
+Field `obd_session` enables `obd.session {session,sequence,active}` for an app/AA
+lease. Renew every five seconds; expiry is 30 seconds. See [live sessions and
+the prepared four-slot diagnostic queue](obd-live.md). No general UDS endpoint
+is exposed yet.
 
 Advertised fields `elm327` and `obd` enable the phone's adapter editor and HSCAN
 Vehicle details. `elm327.get {}` returns saved address/type/revision, busy state,
@@ -167,3 +175,31 @@ This uses the existing **lab-plain** local binding without authentication/encryp
 `tests/run-udp.ps1` compiles the actual C codec, varstore, signal definitions and SDK cJSON into a Windows DLL, then runs standard-library Python tests. Test-only headers declare the existing Windows CRT ABI and a controllable clock; codec/parser/storage are not mocked. Tests include real loopback UDP with a lost acknowledgement. The lwIP task adapter and physical phone-to-board Wi-Fi path still need device checks.
 
 C-generated response fixtures are decoded by Android JVM tests. Keep Android `app/src/test/resources/gateway/*.json` synchronized with generated `build-host-tests/udp-fixtures/` when changing the wire schema.
+
+
+## Gateway access point settings
+
+`wifi_ap.get` with empty arguments reads gateway-owned AP settings. `wifi_ap.set`
+uses the exact gateway and boot IDs plus `{rev, enabled, auto_off, ssid, password}`.
+The response contains `wifi_ap` with the same fields. The `wifi_ap` capability is
+advertised by `info.get`. Both operations use the existing common UDP/BLE codec.
+
+SSID is 1–32 UTF-8 bytes without control characters. The WPA2 passphrase is 8–63
+printable ASCII characters. `rev` is an opaque positive configuration fingerprint,
+not an ordered counter. It detects edits made through either the phone or web.
+Identical repeated saves return the current configuration without writing flash;
+conflicting edits return `settings_conflict`. Invalid settings, a changed boot,
+and failed persistence return `invalid_argument`, `wrong_boot`, and `storage_error`.
+
+AP-only saves preserve station profiles and hostname. The network owner applies
+changes on its next one-second tick, or after Wi-Fi resumes from suspension.
+Inactive AP credentials are applied when the AP is next enabled. No gateway
+restart, station reconnect, vehicle wake or BLE restart is requested. Enabling
+AP makes it available under the existing offline fallback policy; `auto_off`
+retains the existing option to turn AP off after a station connection succeeds.
+Changing active AP credentials can disconnect devices using that AP.
+
+Credentials travel over the existing local lab transport and are returned only
+in AP settings responses, never in status logs. Do not publish these responses
+as diagnostic attachments. The phone keeps the password only in memory and masks
+it in the form. Transport selection remains Wi-Fi/UDP first with BLE fallback.
