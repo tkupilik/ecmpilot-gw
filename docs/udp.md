@@ -73,6 +73,13 @@ unknowns are preserved. Selected temperatures never replace cabin_c. Payloads
 remain bounded to1024 bytes, with existing optional fields omitted if necessary.
 Gateway identity persists on the same board; boot identity changes on restart.
 
+The passive `vehicle.details.get` reply includes `details.trips.odometer` with
+`value` in km at the original 0.1 km resolution and its own `age_ms`. Its varstore
+source is `vehicle.odometer_km_x10`, decoded from INFO `0x0F6`. The whole-km
+`state.odometer_km` and the base state envelope are unchanged. The app uses the
+precise observation with instantaneous consumption for its local distance
+history. Reading details never requests CAN transmission or starts diagnostics.
+
 ## Connect and test
 
 The UDP task, socket, protocol, command cache and request-signal producer run on **CPU0**; application/vehicle work stays on CPU1. The listener binds station and setup-AP interfaces and replies to the actual sender's IP and ephemeral port. Android sends unicast requests to the configured IP. There is no UDP discovery; [HA/MQTT](ha.md) is a separate optional publisher.
@@ -140,6 +147,7 @@ the separate bench backend. The UDP task owns `request.*` and `udp.*`. The remov
 | `temperature.cabin_mc`, `temperature.outside_mc` | Millicelsius / 1000 → phone C |
 | `battery.min_mc`, `battery.max_mc` | Battery millicelsius / 1000 → phone C |
 | `vehicle.odometer_km` | Odometer km |
+| `vehicle.odometer_km_x10` | Original 0x0F6 odometer, 0.1 km/count; independently aged |
 | `battery.voltage_mv`, `battery.current_ma` | mV/mA / 1000 → phone V/A; positive current is discharge |
 | `climate.state` | 0 off, 1 on |
 | `charge.state` | 0 disconnected, 1 waiting, 2 charging, 3 complete, 4 fault |
@@ -156,6 +164,11 @@ Unknown, invalid and out-of-range values become null/unknown. Valid old values k
 Positive `charge.remaining_min` estimates have their own `remaining_age_ms`; they do not age the charging-state group. The separate age is omitted for zero/unavailable estimates to conserve the datagram budget. On INFO CAN the value reports the `0x31A` estimate in five-minute steps, up to 630 minutes. The phone shows a dash for a zero/unavailable estimate in Charging and omits the time on its home tile. Old positive estimates remain visible in the dialog, dimmed after five minutes; they are not extrapolated into a countdown.
 
 ## Protocol behaviour
+
+The optional `energy_meter` capability adds read-only `energy.get` with empty
+arguments. Its coherent accumulated totals, source ages, raw values and epoch
+rules are specified in [HSCAN energy meter](energy-meter.md). The same operation
+works over UDP and the existing BLE framing.
 
 Operations: `info.get`, `state.get`, `command.get`, `climate.set`, `charge.mode.set`. See the Android repository's `docs/protocol/udp-v0.md` for envelopes and examples.
 

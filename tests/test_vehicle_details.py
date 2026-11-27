@@ -68,9 +68,11 @@ class VehicleDetailsTests(unittest.TestCase):
         for name in self.g.ids:
             if name.startswith('bsi.trip') or name.startswith('bsi.consumption.'):
                 self.g.set(name, 500, force=False)
+        self.g.set('vehicle.odometer_km_x10', 123456, force=False)
         self.g.advance(4_000_000_000)
         raw = self.g.raw(__import__('json').dumps(self.g.request('vehicle.details.get', {})).encode())
         self.assertIsNotNone(raw); self.assertLessEqual(len(raw), 1024)
+        self.assertEqual(12345.6, __import__('json').loads(raw)['details']['trips']['odometer']['value'])
         self.assertIn(self.g.read('control.tx.pending'), (-999, 0))
         self.assertIn(self.g.read('control.phase'), (-999, 0))
         self.assertIn('vehicle_details', self.g.call(self.g.request('info.get', {}))['info']['fields'])

@@ -7,6 +7,7 @@
 #include "low_power.h"
 #include "charge_schedule.h"
 #include "elm327.h"
+#include "obd_energy.h"
 #include "cJSON.h"
 #include "esp_log.h"
 #include <limits.h>
@@ -294,6 +295,7 @@ static cJSON *info(void)
     cJSON_AddItemToArray(fields, cJSON_CreateString("wifi_ap"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("obd"));
     cJSON_AddItemToArray(fields, cJSON_CreateString("obd_session"));
+    cJSON_AddItemToArray(fields, cJSON_CreateString("energy_meter"));
     cJSON *operations = cJSON_AddObjectToObject(j, "operations");
     if (!test && gw_vehicle_control_available()) {
         cJSON *programs = cJSON_AddObjectToObject(operations, "climate.programs.set");
@@ -362,6 +364,7 @@ static cJSON *details(void)
     detail_reading(trips, "avg1", GW_VAR_BSI_TRIP1_AVERAGE_X10, 500, 10);
     detail_reading(trips, "avg2", GW_VAR_BSI_TRIP2_AVERAGE_X10, 500, 10);
     detail_reading(trips, "instant", GW_VAR_BSI_TRIP_INSTANT_X10, 500, 10);
+    detail_reading(trips, "odometer", GW_VAR_ODOMETER_KM_X10, 16777214, 10);
     detail_reading(trips, "distance1", GW_VAR_BSI_TRIP1_DISTANCE_KM, 65534, 1);
     detail_reading(trips, "distance2", GW_VAR_BSI_TRIP2_DISTANCE_KM, 65534, 1);
     detail_reading(trips, "speed1", GW_VAR_BSI_TRIP1_SPEED_KMH, 254, 1);
@@ -713,6 +716,7 @@ size_t gw_udp_protocol_handle(const char *data, size_t length, uint64_t now, cha
     else if (text_is(op, "info.get") && !args->child) cJSON_AddItemToObject(reply, "info", info());
     else if (text_is(op, "state.get") && !args->child) cJSON_AddItemToObject(reply, "state", state());
     else if (text_is(op, "vehicle.details.get") && !args->child) cJSON_AddItemToObject(reply, "details", details());
+    else if (text_is(op, "energy.get") && !args->child) cJSON_AddItemToObject(reply,"energy",gw_obd_energy_json());
     else if (text_is(op, "obd.get")) {
         static const char *const allowed[]={"page"};
         if (!keys(args,allowed,1) || !number(get(args,"page"),0,4)) reject(reply,id,false,"invalid_argument",NULL);

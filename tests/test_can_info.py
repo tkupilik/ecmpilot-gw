@@ -43,6 +43,7 @@ class CanRxTests(unittest.TestCase):
             elif ident==0x0F6:
                 raw=int.from_bytes(d[2:5],'big')
                 self.check('ODO',raw//10 if raw!=0xFFFFFF else None)
+                self.check('vehicle.odometer_km_x10',raw if raw!=0xFFFFFF else None)
                 self.check('OUTSIDE_MC',d[6]*500-40000 if d[6]<=250 else None)
             elif ident==0x128:
                 raw=d[1]>>4;gear=raw if raw<=3 else 4 if raw==15 else None
@@ -68,6 +69,18 @@ class CanRxTests(unittest.TestCase):
         self.assertEqual(0,self.frame(0x5C3,[0,0,3,232,0,0,0,0])) # HS1 layout must not leak onto INFO.
         self.check('SOC_PCT_X10',700)
         self.assertEqual(123,self.g.call(self.g.request('state.get',{}))['state']['soc_pct']['age_ms'])
+
+    def test_precise_odometer_keeps_tenths_and_observation_age_without_changing_legacy(self):
+        raw = 123456
+        self.frame(0x0F6, [0, 0, (raw >> 16) & 255, (raw >> 8) & 255, raw & 255, 0, 90, 0])
+        self.g.advance(321)
+        state = self.g.call(self.g.request('state.get', {}))['state']
+        self.assertEqual(12345, state['odometer_km']['value'])
+        detail = self.g.call(self.g.request('vehicle.details.get', {}))['details']['trips']['odometer']
+        self.assertEqual(12345.6, detail['value'])
+        self.assertEqual(321, detail['age_ms'])
+        self.lib.gw_can_info_reset()
+        self.check('vehicle.odometer_km_x10', None)
 
     def test_remaining_time_cross_byte_layout_sentinel_and_reset(self):
         for raw in range(128):

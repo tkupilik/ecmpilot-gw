@@ -39,10 +39,10 @@ class ObdSnapshotTests(unittest.TestCase):
     def event(self,n):self.g.set('elm.snapshot.requested',n,False); self.lib.gw_elm_refresh_poll()
 
     def test_exact_target_list_and_lengths_excludes_3f4(self):
-        self.assertEqual([(0x543,4),(0x583,7),(0x522,8),(0x5C3,8),(0x5A3,8),
-                          (0x454,8),(0x3CE,8),(0x5A2,7),(0x5C1,8),(0x56E,6)],
-                         [(self.lib.gw_obd_target(i).contents.id,self.lib.gw_obd_target(i).contents.dlc) for i in range(10)])
-        self.assertFalse(self.lib.gw_obd_target(10))
+        self.assertEqual([(0x543,4),(0x583,7),(0x522,8),(0x5C3,8),(0x5A3,8),(0x3A8,6),
+                          (0x454,8),(0x3CE,8),(0x5A2,7),(0x5C1,8),(0x56E,6),(0x3A8,6)],
+                         [(self.lib.gw_obd_target(i).contents.id,self.lib.gw_obd_target(i).contents.dlc) for i in range(12)])
+        self.assertFalse(self.lib.gw_obd_target(12))
         for id,data in [(0x3F4,'01'*8),(0x543,'49617E200000'),(0x583,'0D0030200036')]:
             self.assertFalse(self.publish(id,data))
 

@@ -3,12 +3,13 @@
 #include "elm_protocol.h"
 #include "process_data.h"
 #include "can_config.h"
+#include "obd_energy.h"
 
 // Factual layouts from dbc/opel_corsa_e_hscan1.dbc; independent decoder.
 // Source confidence and Apache-2.0 definition attribution: dbc/README.md.
 static const gw_obd_target_t targets[GW_OBD_TARGET_COUNT] = {
-    {0x543,4}, {0x583,7}, {0x522,8}, {0x5C3,8}, {0x5A3,8},
-    {0x454,8}, {0x3CE,8}, {0x5A2,7}, {0x5C1,8}, {0x56E,6},
+    {0x543,4}, {0x583,7}, {0x522,8}, {0x5C3,8}, {0x5A3,8}, {0x3A8,6},
+    {0x454,8}, {0x3CE,8}, {0x5A2,7}, {0x5C1,8}, {0x56E,6}, {0x3A8,6},
 };
 const gw_obd_target_t *gw_obd_target(size_t index)
 {
@@ -41,6 +42,7 @@ bool gw_obd_publish(uint16_t id, const uint8_t *d, size_t dlc)
     for (size_t i = 0; i < GW_OBD_TARGET_COUNT; ++i)
         if (targets[i].id == id) { target = &targets[i]; break; }
     if (!target || !d || dlc != target->dlc) return false;
+    if (id==0x3A8) return gw_obd_energy_publish(d,dlc);
     unsigned any = 0, all = 255;
     for (size_t i = 0; i < dlc; ++i) { any |= d[i]; all &= d[i]; }
     if (!any || all == 255) return false;

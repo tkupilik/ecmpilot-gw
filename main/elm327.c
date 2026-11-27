@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-2-Clause
 #include "elm327.h"
+#include "obd_energy.h"
 #include "obd_session.h"
 #include "process_data.h"
 #include "freertos/FreeRTOS.h"
@@ -43,6 +44,7 @@ static void publish(void)
 
 esp_err_t gw_elm_init(void)
 {
+    gw_obd_energy_init();
     if (!lock) lock = xSemaphoreCreateMutex();
     if (!lock) return ESP_ERR_NO_MEM;
     saved = (config_t){1, 1, 0, 0, 0};

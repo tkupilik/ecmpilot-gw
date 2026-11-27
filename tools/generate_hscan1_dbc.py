@@ -297,6 +297,19 @@ def build(captures, definitions):
                 status = 'corrected_cell_index_scale'
                 reason = 'Upstream factor 11 produces indices outside a demonstrated 108-cell pack; retain raw factor 1 as candidate, physical ordering unverified.'
                 spec['comment'] = str(spec.get('comment', '')) + ' ' + reason
+            if ident == 0x3A8 and source_name == 'RELATIVE_STATE_OF_ENERGY':
+                spec.update(factor=0.125, offset=0, min=0, max=100, units='%')
+                status = 'local_relative_soc_units'
+                reason = ('Relative battery state in percent, not Wh. Raw x 0.125; '
+                          'byte 4 matches the whole-percent part in the 2026-11-16 captures.')
+                spec['comment'] = str(spec.get('comment', '')) + ' ' + reason
+            if ident == 0x3A8 and name in ('ConsumedEnergy', 'BatteryEnergyBalance', 'RegeneratedEnergy'):
+                meaning = {
+                    'ConsumedEnergy': 'First counter is bidirectional net energy; extend with a signed centered modulo-128 delta.',
+                    'BatteryEnergyBalance': 'Second counter is monotonic gross consumption; extend forward over the full modulo-128 range.',
+                    'RegeneratedEnergy': 'Third counter descends with regeneration; extend in reverse over the full modulo-128 range.',
+                }[name]
+                spec['comment'] = str(spec.get('comment', '')) + ' Local road validation 2026-11-20: ' + meaning
             add(name, spec, confidence(ident, name), source_name, status, reason)
 
         if ident == 0x5C3 and length == 8:

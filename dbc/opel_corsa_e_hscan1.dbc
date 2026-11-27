@@ -363,7 +363,7 @@ BO_ 909 ABS_VehicleDynsWheels: 8 ABS
 
 BO_ 936 E_VCU_EngineEcuData2: 6 E_VCU
  SG_ RawBits42_47 : 45|6@0+ (1,0) [0|63] "raw"  BSI
- SG_ RelativeStateOfEnergy : 39|10@0+ (0.125,0) [0|100] "Wh"  BSI
+ SG_ RelativeStateOfEnergy : 39|10@0+ (0.125,0) [0|100] "%"  BSI
  SG_ RawByte4 : 31|8@0+ (1,0) [0|255] "raw"  BSI
  SG_ RawBits23_23 : 16|1@0+ (1,0) [0|1] "raw"  BSI
  SG_ RegeneratedEnergy : 23|7@0+ (2,-254) [-254|0] "Wh"  BSI
@@ -1727,14 +1727,14 @@ CM_ SG_ 909 OdometerWheelSensor "DATABASE_CANDIDATE: layout imported; physical m
 CM_ SG_ 909 VehicleSpeedWheelSensors "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 1.7-2.0. Vehicle speed (wheel sensors) Raw invalid=65535; numeric DBC decoders may still scale it: check raw before use. Upstream default raw=65535 (not necessarily valid data).";
 CM_ BO_ 936 "Observed OBD 6/14 HS1. CAN ID 0x3A8; ID_DLC_match. PSA-RE name: ENGINE_ECU_DATA_2. Engine ECU data: power-reduction-off request, atmospheric pressure, main wake-up and SCR purge wake-up. Source: https://github.com/prototux/PSA-RE/blob/67f7581e7622410efdbb29c7eda3b86982b9b450/buses/AEE2010.full/HS.HS1/3A8.yml. Database sender alternatives: CMM,E_VCU. ECU labels are database claims; forwarding/physical transmitter not independently identified. All fitting source fields retained, including default/unavailable-only candidates. See audit/source JSON for exclusions and unresolved alternatives.";
 CM_ SG_ 936 RawBits42_47 "RAW. PSA-RE bits 6.5-6.0. Raw unmapped/padding bits; no physical interpretation.";
-CM_ SG_ 936 RelativeStateOfEnergy "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 5.7-6.6. Ratio of available energy within the battery energy range that allows ZEV (electric-only) modes (Wh) Raw invalid=1023; numeric DBC decoders may still scale it: check raw before use.";
+CM_ SG_ 936 RelativeStateOfEnergy "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 5.7-6.6. Relative battery state of energy/SOC in percent (raw x 0.125); byte 4 equals the whole-percent part in the 2026-11-16 captures Raw invalid=1023; numeric DBC decoders may still scale it: check raw before use.";
 CM_ SG_ 936 RawByte4 "RAW. PSA-RE bits 4.7-4.0. Raw unmapped/padding bits; no physical interpretation.";
 CM_ SG_ 936 RawBits23_23 "RAW. PSA-RE bits 3.0-3.0. Raw unmapped/padding bits; no physical interpretation.";
-CM_ SG_ 936 RegeneratedEnergy "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 3.7-3.1. Energy recovered through braking and lift-off regeneration (Wh)";
+CM_ SG_ 936 RegeneratedEnergy "PSA-RE bits 3.7-3.1. Energy recovered through braking and lift-off regeneration (Wh). Local road validation 2026-11-20: third counter descends with regeneration; extend in reverse over the full modulo-128 range.";
 CM_ SG_ 936 RawBits15_15 "RAW. PSA-RE bits 2.0-2.0. Raw unmapped/padding bits; no physical interpretation.";
-CM_ SG_ 936 BatteryEnergyBalance "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 2.7-2.1. Battery balance of all energy produced and/or consumed (Wh)";
+CM_ SG_ 936 BatteryEnergyBalance "Legacy source name. PSA-RE bits 2.7-2.1. Local road validation 2026-11-20: second counter is monotonic gross consumption before regeneration; extend forward over the full modulo-128 range.";
 CM_ SG_ 936 RawBits7_7 "RAW. PSA-RE bits 1.0-1.0. Raw unmapped/padding bits; no physical interpretation.";
-CM_ SG_ 936 ConsumedEnergy "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 1.7-1.1. Energy consumed by the electric motor and electronic components (ECU, climate control...) (Wh)";
+CM_ SG_ 936 ConsumedEnergy "Legacy source name. PSA-RE bits 1.7-1.1. Local road validation 2026-11-20: first counter is bidirectional net battery energy; extend with a signed centered modulo-128 delta. Includes auxiliary loads; no separate motor/HVAC attribution.";
 CM_ BO_ 941 "Observed OBD 6/14 HS1. CAN ID 0x3AD; ID_DLC_match. PSA-RE name: EASY_MOVE_BVH2_DATA. Easy Move data specific to the BVH2 gearbox variant: calibrated longitudinal acceleration, parking-brake force estimate, cruise-control inhibit request and fault states. Source: https://github.com/prototux/PSA-RE/blob/67f7581e7622410efdbb29c7eda3b86982b9b450/buses/AEE2010.full/HS.HS1/3AD.yml. Database sender alternatives: ABS. ECU labels are database claims; forwarding/physical transmitter not independently identified. All fitting source fields retained, including default/unavailable-only candidates. See audit/source JSON for exclusions and unresolved alternatives.";
 CM_ SG_ 941 Checksum "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 8.3-8.0. ESP Easy Move frame dynamic checksum";
 CM_ SG_ 941 ProcessCounter "DATABASE_CANDIDATE: layout imported; physical meaning not independently verified. PSA-RE bits 8.7-8.4. Free-running counter (0 to 15), incremented on each new calculation, to check it is being refreshed Upstream default raw=0 (not necessarily valid data).";

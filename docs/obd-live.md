@@ -32,10 +32,19 @@ observations cannot initiate a session. Leases do not survive reboot.
 ## ELM behavior
 
 Connection and AT initialization are separate child protothreads. The live
-operation repeats [ten HSCAN samples](obd-sampling-plan.md), using an exact filter
-and first usable frame per ID with a two-second timeout. Stop/prompt handling
+operation uses the same fixed twelve-slot round as one-shot acquisition:
+`543, 583, 522, 5C3, 5A3, 3A8, 454, 3CE, 5A2, 5C1, 56E, 3A8`.
+Every slot accepts its first usable frame or waits up to two seconds. `0x3A8`
+has two evenly spaced slots and no special receive behavior. Diagnostic masks
+and received counts refer to slots, including both energy slots.
+ELM command time is additional; energy differences have no age cutoff.
+Stop/prompt handling
 finishes before changing the filter. Data publishes into existing `obd.*`
 varstore/HA observations as it arrives, retaining independent source ages.
+
+The [energy meter](energy-meter.md) publishes extended totals through varstore
+and `energy.get`. The previous usable energy sample is retained across pauses
+and ELM reconnects. Every new sample adds the modulo difference regardless of age.
 
 An inactive/expired lease is noticed during acquisition. Bounded cleanup stops
 monitoring and disconnects ELM; the phone BLE host/link stays available. OTA,

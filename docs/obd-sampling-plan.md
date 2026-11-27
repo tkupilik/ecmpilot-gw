@@ -15,6 +15,9 @@ The owner connects directly to the saved BLE address, without scanning. For each
 ID below it sets an exact `ATCRA` filter, starts `ATMA`, accepts the first usable
 frame or waits at most two seconds, stops with a space and waits for the prompt.
 Then it advances to the next ID. A missing/default frame does not abort the list.
+The round is `543, 583, 522, 5C3, 5A3, 3A8, 454, 3CE, 5A2, 5C1, 56E, 3A8`:
+twelve slots for eleven IDs, with energy read twice and the same two-second
+receive timeout for all slots in live and one-shot operation.
 Transport/protocol errors abort the session. Cleanup releases the ELM connection
 while preserving the shared BLE host and phone link. No automatic UDS request or extra vehicle wake
 is sent. The web has no separate passive/snapshot test sections; a refresh from the phone
@@ -74,8 +77,9 @@ counts, source-default distinction and UDS follow-up list.
 
 `0x3F4` is deliberately excluded from the acquisition list by request.
 `0x4F8` describes a permitted power limit, not actual consumption. `0x3A8` energy
-counters remain research material: sparse refresh samples cannot reliably recover
-multiple rollovers or measure separate heater consumption. Neither is a confirmed
+counters now have a [continuous-session meter](energy-meter.md); sparse refresh
+samples still cannot reliably recover multiple rollovers or measure separate
+heater consumption. Neither is a confirmed
 heater-power source. No direct measured HVH consumption has been established on
 this OBD HSCAN pair.
 

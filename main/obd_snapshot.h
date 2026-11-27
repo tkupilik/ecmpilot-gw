@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 typedef struct { uint16_t id; uint8_t dlc; } gw_obd_target_t;
-#define GW_OBD_TARGET_COUNT 10U
+#define GW_OBD_TARGET_COUNT 12U
 #define GW_OBD_RECEIVE_MS 2000U
 const gw_obd_target_t *gw_obd_target(size_t index);
 // Publish only usable observations. Missing/default frames never renew old data.

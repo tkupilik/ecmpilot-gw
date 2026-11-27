@@ -549,7 +549,9 @@ class ElmProcess final : public Rntm::Process {
     {
         PT_BEGIN(&c.sample_pt);
         (void)PT_YIELD_FLAG;
-        for (c.sample_index = 0; c.sample_index < (sampling() ? GW_OBD_TARGET_COUNT : 1U); ++c.sample_index) {
+        // Same first-usable-frame acquisition for every slot, including both
+        // occurrences of 0x3A8 in the fixed round-robin table.
+        for (c.sample_index=0; c.sample_index<(sampling() ? GW_OBD_TARGET_COUNT : 1U); ++c.sample_index) {
             if (c.operation == GW_ELM_LIVE && !gw_elm_live_active((uint64_t)esp_timer_get_time()/1000)) break;
             select_filter();
             if (!command(c.filter_command)) PT_EXIT(&c.sample_pt);
@@ -628,7 +630,7 @@ cleanup:
             for (c.tmr = 2000; c.connection != BLE_HS_CONN_HANDLE_NONE && c.tmr; ) { PT_YIELD(&c.pt); }
         }
         if (sampling())
-            ESP_LOGI(TAG,"CAN snapshot: %lu frames received, %u/%u usable IDs",(unsigned long)c.can_frames,
+            ESP_LOGI(TAG,"CAN snapshot: %lu frames received, %u/%u usable slots",(unsigned long)c.can_frames,
                 (unsigned)__builtin_popcount(c.received_mask),(unsigned)GW_OBD_TARGET_COUNT);
         else if (c.operation == GW_ELM_LISTEN_HSCAN)
             ESP_LOGI(TAG,"CAN reception: %lu frames received",(unsigned long)c.can_frames);
