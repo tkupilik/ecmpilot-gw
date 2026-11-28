@@ -315,13 +315,13 @@ def build(captures, definitions):
         if ident == 0x5C3 and length == 8:
             # Local capture hypothesis replaces both raw gaps between voltage
             # and SOC. Keep the original upstream definition in source JSON.
-            reason = ('Local hscan_topeni_chlazeni.csv analysis: unsigned Motorola '
-                      '12|11, 0.1 A/raw, offset zero; probable HV battery current. '
-                      'Direction, sign encoding and unavailable values are unverified; '
-                      'not a validated bidirectional current or power measurement.')
+            reason = ('Local captures, BMS UDS D816 comparisons and charging feedback 2026-11-28: signed Motorola '
+                      '12|11, 0.4 A/raw, offset zero; HV battery current. '
+                      "11-bit two's complement matches the reported zero crossing during charging. "
+                      'Scale selected from UDS comparisons; negative during charging. Unavailable codes remain unverified.')
             add('BatteryCurrentCandidate', {
-                'bits': '2.4-3.2', 'factor': 0.1, 'offset': 0, 'units': 'A',
-                'min': 0, 'max': 204.7, '_provenance': 'Local capture', 'comment': reason,
+                'bits': '2.4-3.2', 'factor': 0.4, 'offset': 0, 'units': 'A',
+                'type': 'sint', 'min': -409.6, 'max': 409.2, '_provenance': 'Local capture', 'comment': reason,
             }, 'CAPTURE_CANDIDATE: probable HV battery current; not independently validated',
                 status='capture_current_candidate', reason=reason)
 

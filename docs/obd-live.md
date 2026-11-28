@@ -32,11 +32,13 @@ observations cannot initiate a session. Leases do not survive reboot.
 ## ELM behavior
 
 Connection and AT initialization are separate child protothreads. The live
-operation uses the same fixed twelve-slot round as one-shot acquisition:
-`543, 583, 522, 5C3, 5A3, 3A8, 454, 3CE, 5A2, 5C1, 56E, 3A8`.
-Every slot accepts its first usable frame or waits up to two seconds. `0x3A8`
-has two evenly spaced slots and no special receive behavior. Diagnostic masks
-and received counts refer to slots, including both energy slots.
+operation uses the same [six receive windows](obd-sampling-plan.md) as one-shot
+acquisition. Seven slow battery/thermal IDs share the selective `500/71C` mask;
+`3A8`, `454`, `3CE`, `56E`, `3A8` follow as exact-ID windows. Each window ends
+after the first frame of every requested ID or a two-second receive timeout.
+Unavailable values do not prolong reception or refresh cached source ages.
+`0x3A8` retains two independent samples per round. Diagnostic masks and received
+counts retain the twelve logical slot bits, including both energy slots.
 ELM command time is additional; energy differences have no age cutoff.
 Stop/prompt handling
 finishes before changing the filter. Data publishes into existing `obd.*`

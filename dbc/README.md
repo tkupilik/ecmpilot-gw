@@ -22,7 +22,19 @@ Existing documented corrections remain:
 - `5A3`: impossible source cell-index factor 11 is replaced by candidate raw factor 1 for the observed 108-cell pack. Physical cell ordering is unverified.
 - `334`: `CellGroup` multiplexing for 108 logical cell voltages.
 - `3F4`: group/byte values become 54 logical temperature slots without asserting inconsistent source probe identities. Group-7 padding remains raw, not a sensor. This is not proof of 54 installed thermistors.
-- `5C3`: local `BatteryCurrentCandidate` replaces the two raw gaps between voltage and SOC with unsigned Motorola `12|11`, factor 0.1 A, offset 0. Heating capture values span 0.2-7.2 A. Physical direction/sign and unavailable codes are unverified; this is a local capture hypothesis, not a PSA-RE definition. The original source remains unchanged in source JSON.
+- `5C3`: local `BatteryCurrentCandidate` replaces the two raw gaps between voltage and SOC with signed Motorola `12|11` (11-bit two's complement), factor **0.4 A/raw**, offset 0. The resulting range is -409.6 to +409.2 A, with negative values during charging. Signed decoding and the 0.4 scale were selected on 2026-11-28 from charging feedback and BMS UDS D816 comparisons. Heating capture values span 0.8-28.8 A. Unavailable codes remain unverified. This is a local overlay, not a PSA-RE definition; the original source remains unchanged in source JSON.
+
+  A previously displayed unsigned value of 177.0 (old scale 0.1) corresponds to
+  raw 1770, signed -278. At the corrected scale this is -111.2 A, or about
+  -45 kW at 405 V. This field remains current in the firmware and HA.
+
+  The diagnostic capture `20261116T112806Z-1e183f` contains 1,359 comparisons
+  against BMS UDS DID `D816`, all with nonnegative `0x5C3` raw values. Of these,
+  47 have raw >= 10, UDS current >= 2 A and reception timestamps within 150 ms.
+  Their median ratio is 0.40078125 A/raw, supporting the selected 0.4 A/raw scale.
+  Load transients and reception timestamps prevent exact sample-for-sample
+  agreement; the current interpretation is retained rather than changing the
+  signal to power.
 - `5C1`: misleading `BML_VERSION` becomes `VCU_TractionTemps`, with all six fitting fields retained.
 
 The ambiguous `563` layout and default-only `208/58E` fields remain available with warnings. Source multiplexing is preserved, including `55A`; unknown selector states retain raw coverage.

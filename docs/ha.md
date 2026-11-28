@@ -85,7 +85,7 @@ these observations changes charging-control logic.
 | --- | --- |
 | `energy_remaining_kwh`, `energy_total_kwh` | kWh |
 | `battery_min_c`, `battery_average_c`, `dcdc_c` | degrees C |
-| `soc_pct`, `voltage_v`, `current_a` | %, V, A (unsigned current magnitude) |
+| `soc_pct`, `voltage_v`, `current_a` | %, V, A (signed; negative during charging) |
 | `cell_min_v`, `cell_max_v`, `cell_spread_mv`, `insulation_kohm` | V, V, mV, kOhm |
 | `soh_capacity_pct`, `soh_resistance_pct` | % |
 | `hvac_upstream_c`, `heater_outlet_c`, `heater_setpoint_c` | degrees C |
@@ -99,8 +99,9 @@ maximum cell voltages retain three decimal places. All five `0x3CE` temperatures
 outlet water, heater water setpoint, evaporator probe and evaporator setpoint.
 
 Energy uses the pinned DBC's 32 Wh/raw scale. Compressor current is not reported
-as heating power. HV battery current is a separate unsigned observation
-(`0x5C3`, Motorola `12|11`, 0.1 A/raw); no charge/discharge direction is inferred.
+as heating power. HV battery current is a separate signed observation
+(`0x5C3`, Motorola `12|11`, two's complement, 0.4 A/raw; negative during charging).
+The scale is supported by BMS UDS D816 comparisons.
 It does not update canonical current, power or controls.
 No maximum battery temperature is fabricated.
 See [the acquisition list and source rules](obd-sampling-plan.md).

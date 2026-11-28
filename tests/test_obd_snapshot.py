@@ -96,13 +96,13 @@ class ObdSnapshotTests(unittest.TestCase):
 
     def test_current_candidate_matches_screenshot_and_is_not_canonical_or_a_control_input(self):
         self.assertTrue(self.publish(0x5C3,'D480B7500007D000'))
-        self.values(current_ma=4500,soc_pct_x10=848,voltage_mv=425000)
+        self.values(current_ma=18000,soc_pct_x10=848,voltage_mv=425000)
         state=json.loads(self.ha.state())
-        self.assertEqual(4.5,state['obd_current_a'])
+        self.assertEqual(18.0,state['obd_current_a'])
         self.assertEqual(-999,self.g.read('battery.current_ma'))
         self.g.advance(61000)
         self.assertFalse(self.publish(0x5C3,'0000B7500007D000'))
-        self.values(current_ma=4500)
+        self.values(current_ma=18000)
         self.assertEqual(61,json.loads(self.ha.diagnostics())['age_s']['obd_current_a'])
         self.assertTrue(self.publish(0x5C3,'D48003500007D000'))
         self.values(current_ma=0)
@@ -118,12 +118,31 @@ class ObdSnapshotTests(unittest.TestCase):
                 if int(row['ID'],16)!=0x5C3:continue
                 data=bytes(int(row[f'D{i}'],16) for i in range(1,9))
                 self.assertTrue(self.lib.gw_obd_publish(0x5C3,data,len(data)))
-                expected=(((data[1]&31)<<6)|(data[2]>>2))*100
+                expected=(((data[1]&31)<<6)|(data[2]>>2))*400
                 self.values(current_ma=expected)
                 self.assertAlmostEqual(expected/1000,message.decode(data)['BatteryCurrentCandidate'])
                 values.append(expected)
         self.assertEqual(85,len(values))
-        self.assertEqual((200,7200),(min(values),max(values)))
+        self.assertEqual((800,28800),(min(values),max(values)))
+
+    def test_signed_current_crosses_zero_and_reaches_phone_and_ha(self):
+        import cantools
+        from test_udp import ROOT
+        message=cantools.database.load_file(str(ROOT/'dbc/opel_corsa_e_hscan1.dbc'),encoding='utf-8',strict=True).get_message_by_frame_id(0x5C3)
+        # Fixed wire fixtures keep voltage=425 V and SOC=84.8% across both
+        # sides of zero and the signed limits. Previously displayed 177.0
+        # (unsigned raw 1770 at 0.1) becomes signed raw -278, i.e. -111.2 A.
+        for wire,expected in [('D48007500007D000',400),('D48003500007D000',0),
+                              ('D49FFF500007D000',-400),('D49BAB500007D000',-111200),
+                              ('D49003500007D000',-409600),('D48FFF500007D000',409200)]:
+            with self.subTest(wire=wire):
+                self.assertTrue(self.publish(0x5C3,wire))
+                self.values(current_ma=expected,voltage_mv=425000,soc_pct_x10=848)
+                self.assertAlmostEqual(expected/1000,message.decode(bytes.fromhex(wire))['BatteryCurrentCandidate'])
+                self.assertEqual(expected/1000,json.loads(self.ha.state())['obd_current_a'])
+                page=self.g.call(self.g.request('obd.get',{'page':0}))['obd']['readings']
+                self.assertEqual(expected/1000,page['current_a']['value'])
+                self.assertEqual(-999,self.g.read('battery.current_ma'))
 
     def test_missing_or_unavailable_frames_keep_values_and_original_ages(self):
         self.publish(0x543,'49617E20'); self.publish(0x583,'0D00302000366C')

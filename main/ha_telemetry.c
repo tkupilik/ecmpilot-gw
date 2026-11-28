@@ -79,7 +79,7 @@ static const field_t fields[] = {
     {GW_VAR_OBD_DCDC_MC,"obd_dcdc_c","DC/DC temperature","°C","temperature",1000,-40000,214000,NUMBER,NULL},
     {GW_VAR_OBD_SOC_PCT_X10,"obd_soc_pct","OBD battery state of charge","%","battery",10,0,1000,NUMBER,NULL},
     {GW_VAR_OBD_VOLTAGE_MV,"obd_voltage_v","HV battery voltage","V","voltage",1000,200000,500000,NUMBER,NULL},
-    {GW_VAR_OBD_CURRENT_MA,"obd_current_a","HV battery current","A","current",1000,0,204700,NUMBER,NULL},
+    {GW_VAR_OBD_CURRENT_MA,"obd_current_a","HV battery current","A","current",1000,-409600,409200,NUMBER,NULL},
     {GW_VAR_OBD_CELL_MIN_MV,"obd_cell_min_v","Minimum cell voltage","V","voltage",1000,1000,5000,NUMBER,NULL},
     {GW_VAR_OBD_CELL_MAX_MV,"obd_cell_max_v","Maximum cell voltage","V","voltage",1000,1000,5000,NUMBER,NULL},
     {GW_VAR_OBD_CELL_SPREAD_MV,"obd_cell_spread_mv","Cell voltage spread","mV","voltage",1,0,4000,NUMBER,NULL},

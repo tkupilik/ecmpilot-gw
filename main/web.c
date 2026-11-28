@@ -645,11 +645,8 @@ static esp_err_t ota_upload(httpd_req_t *r)
 
 static esp_err_t ota_post(httpd_req_t *r)
 {
-    // The low-memory BLE controller runs from flash. Finish its manual operation
-    // before erasing an OTA slot; the inactive radio needs no flash-suspend mode.
-    if (power_value(GW_VAR_ELM_STACK_ACTIVE) ||
-        power_value(GW_VAR_REQUEST_ELM_GENERATION) != power_value(GW_VAR_ELM_COMPLETED))
-        return fail(r, "409 Conflict", "Wait for the ELM327 operation to finish before OTA");
+    // OTA takes priority: pause new ELM work and live sampling without waiting
+    // for the adapter. An app/AA live session must never gate firmware uploads.
     varstore_write(GW_VAR_OTA_ACTIVE, 1);
     esp_err_t error = ota_upload(r);
     varstore_write(GW_VAR_OTA_ACTIVE, 0);

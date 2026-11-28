@@ -32,6 +32,7 @@ $exports += @('gw_elm_init','gw_elm_save','gw_elm_request','gw_elm_json','gw_elm
 $exports += @('gw_elm_monitor_feed','gw_elm_hscan_temperature') | ForEach-Object { '/export:' + $_ }
 $exports += @('outbox_init','outbox_enqueue','outbox_get','outbox_dequeue','outbox_delete_item','outbox_item_get_data','outbox_delete','outbox_set_pending','outbox_item_get_pending','outbox_set_tick','outbox_delete_single_expired','outbox_delete_expired','outbox_get_size','outbox_delete_all_items','outbox_destroy','gw_mqtt_outbox_reserved_bytes','gw_mqtt_outbox_full_count') | ForEach-Object { '/export:' + $_ }
 $exports += @('gw_elm_refresh_poll','gw_elm_monitor_reset','gw_obd_target','gw_obd_publish') | ForEach-Object { '/export:' + $_ }
+$exports += @('gw_elm_monitor_group_reset','gw_obd_window','gw_obd_capture') | ForEach-Object { '/export:' + $_ }
 $exports += '/export:gw_obd_energy_init'
 $exports += '/export:gw_mqtt_publication_fits'
 $exports += '/export:gw_ha_unavailable_json'

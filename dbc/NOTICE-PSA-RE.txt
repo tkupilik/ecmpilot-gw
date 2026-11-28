@@ -9,6 +9,6 @@ INFO-DIV export modifications: all source IDs on LS.INFO-DIV with architecture i
 
 2026-10-31 EV review:161 and3F0 exported as Unknown raw bytes for this vehicle; all original fields preserved in source metadata/audit.350 display title clarified to FrontClimateStatus. No unsupported electric units inferred.
 
-2026-11-13 HS1 local capture overlay: 0x5C3 BatteryCurrentCandidate replaces raw bits between voltage and SOC (unsigned Motorola 12|11, factor 0.1 A). Probable HV battery current; physical meaning, direction/sign and unavailable codes remain unverified. This hypothesis is separate from the original PSA-RE definitions preserved in source JSON.
+2026-11-28 HS1 local capture overlay: 0x5C3 BatteryCurrentCandidate replaces raw bits between voltage and SOC (signed Motorola 12|11, factor 0.4 A). Charging zero-crossing feedback supports two's-complement decoding; the scale is supported by BMS UDS D816 comparisons, with negative values during charging. Unavailable codes remain unverified. This overlay is separate from the original PSA-RE definitions preserved in source JSON.
 
 2026-11-14 HS1 energy scale overlay: 0x543 remaining and total battery energy use 43 Wh/raw from the PSA extended-energy alternative instead of the canonical 32 Wh/raw. This local vehicle override applies independently of the extended flag on the observed DLC4 variant. Simultaneous UDS calibration remains pending; original source definitions are preserved in source JSON.

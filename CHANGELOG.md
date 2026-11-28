@@ -2,6 +2,14 @@
 
 ## Unreleased - 2026-11-13 (firmware 0.6.0)
 
+- Group seven slow HSCAN IDs under ELM filter/mask `500/71C`, reducing passive
+  acquisition from twelve receive windows to six. Preserve both `0x3A8` samples,
+  logical slot masks and independent observation ages. Complete each requested
+  ID on its first frame even when values are unavailable; report rejected raw
+  frames and missing IDs with repeated live-session warnings suppressed.
+- Give HTTP OTA priority over ELM sampling instead of rejecting firmware uploads
+  while an adapter operation is pending or active.
+
 - Add gateway-owned AP configuration through the shared UDP/BLE protocol: enable,
   network name, password and automatic shutdown on a station connection. Preserve
   existing credentials on upgrade and apply AP-only edits without restarting the

@@ -34,10 +34,10 @@ This is best-effort modulo accumulation: complete unseen counter cycles cannot
 be reconstructed. Net keeps its signed half-cycle difference. There is no
 heuristic that distinguishes a source-counter reset from a rollover.
 
-The fixed ELM round has twelve slots: ten other IDs and two evenly spaced
-`0x3A8` slots. Each slot accepts its first usable frame or waits up to 2,000 ms,
-with additional stop/filter/prompt overhead. This restores the original receive
-window for approximately one-second producers. Both live and one-shot reads
+The ELM round has six [receive windows](obd-sampling-plan.md), including a shared
+window for seven slow IDs and two separate `0x3A8` windows. Each requested ID
+completes on its first frame; a window waits at most 2,000 ms for missing IDs,
+with additional stop/filter/prompt overhead. Both live and one-shot reads
 extend from the previous usable sample, regardless of how long the round took.
 
 ## Varstore and wire format

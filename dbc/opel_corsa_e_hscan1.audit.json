@@ -10688,7 +10688,7 @@
     "source_signal": "",
     "dbc_signal": "BatteryCurrentCandidate",
     "status": "capture_current_candidate",
-    "reason": "Local hscan_topeni_chlazeni.csv analysis: unsigned Motorola 12|11, 0.1 A/raw, offset zero; probable HV battery current. Direction, sign encoding and unavailable values are unverified; not a validated bidirectional current or power measurement.",
+    "reason": "Local captures, BMS UDS D816 comparisons and charging feedback 2026-11-28: signed Motorola 12|11, 0.4 A/raw, offset zero; HV battery current. 11-bit two's complement matches the reported zero crossing during charging. Scale selected from UDS comparisons; negative during charging. Unavailable codes remain unverified.",
     "bits": "2.4-3.2",
     "mux": {}
   },

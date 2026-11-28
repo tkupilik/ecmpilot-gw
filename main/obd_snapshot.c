@@ -16,6 +16,36 @@ const gw_obd_target_t *gw_obd_target(size_t index)
     return index < GW_OBD_TARGET_COUNT ? &targets[index] : NULL;
 }
 
+// Logical slot bits retain their existing phone/varstore meanings. Seven slow
+// battery/thermal IDs share a low-traffic mask; 0x3A8 is sampled twice per round.
+static const gw_obd_window_t windows[GW_OBD_WINDOW_COUNT] = {
+    {0x500,0x71c,0x31f},
+    {0x3a8,0x7ff,1U<<5},
+    {0x454,0x7ff,1U<<6},
+    {0x3ce,0x7ff,1U<<7},
+    {0x56e,0x7ff,1U<<10},
+    {0x3a8,0x7ff,1U<<11},
+};
+
+const gw_obd_window_t *gw_obd_window(size_t index)
+{
+    return index < GW_OBD_WINDOW_COUNT ? &windows[index] : NULL;
+}
+
+uint16_t gw_obd_capture(const gw_obd_window_t *window, gw_obd_capture_t *capture,
+                        uint16_t id, const uint8_t *data, size_t dlc)
+{
+    if (!window || !capture || !data || (id & window->mask) != window->filter) return 0;
+    for (size_t i=0; i<GW_OBD_TARGET_COUNT; ++i) {
+        uint16_t bit = (uint16_t)(1U<<i);
+        if (!(window->slots & bit) || (capture->seen & bit) || targets[i].id != id) continue;
+        capture->seen |= bit;
+        if (gw_obd_publish(id,data,dlc)) capture->usable |= bit;
+        return bit;
+    }
+    return 0;
+}
+
 static unsigned motorola(const uint8_t *data, unsigned bit, unsigned length)
 {
     unsigned value = 0;
@@ -77,9 +107,11 @@ bool gw_obd_publish(uint16_t id, const uint8_t *d, size_t dlc)
         unsigned voltage = motorola(d,7,11), soc = motorola(d,17,10);
         if (voltage < 800 || voltage > 2000) break;
         varstore_write(GW_VAR_OBD_VOLTAGE_MV,(int32_t)voltage * 250);
-        // Vehicle-validated current magnitude. Preserve unsigned wire value; do not infer
-        // charge/discharge polarity or use it for charging-control decisions.
-        varstore_write(GW_VAR_OBD_CURRENT_MA,(int32_t)motorola(d,12,11)*100);
+        // Charging crosses zero through the 11-bit two's-complement boundary.
+        // BMS UDS D816 comparisons support 0.4 A/raw.
+        int32_t current = (int32_t)motorola(d,12,11);
+        if (current & 0x400) current -= 0x800;
+        varstore_write(GW_VAR_OBD_CURRENT_MA,current*400);
 #if GW_CAN_IS_INFO
         varstore_write(GW_VAR_VOLTAGE_MV,(int32_t)voltage * 250);
 #endif

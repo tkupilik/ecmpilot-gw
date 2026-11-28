@@ -36,17 +36,22 @@ class Hscan1DatabaseTest(unittest.TestCase):
             'HV_BATTERY_SOC_2':{'bits':'3.1-4.0','factor':0.1},
         },['VCU'])}
         frames=[(0,0x5C3,bytes.fromhex('D480B7500007D000')),
-                (1,0x5C3,bytes.fromhex('D48003500007D000'))]
+                (1,0x5C3,bytes.fromhex('D48003500007D000')),
+                (2,0x5C3,bytes.fromhex('D49FFF500007D000')),
+                (3,0x5C3,bytes.fromhex('D49BAB500007D000'))]
         db,_,origins,audit=g.build([('current.csv',frames)],defs)
         loaded=cantools.database.load_string(db.as_dbc_string(),strict=True)
         msg=loaded.get_message_by_frame_id(0x5C3)
         current=msg.get_signal_by_name('BatteryCurrentCandidate')
-        self.assertEqual((12,11,'big_endian',False),(current.start,current.length,current.byte_order,current.is_signed))
+        self.assertEqual((12,11,'big_endian',True),(current.start,current.length,current.byte_order,current.is_signed))
+        self.assertEqual((-409.6,409.2),(current.minimum,current.maximum))
         self.assertIn('CAPTURE_CANDIDATE',current.comment)
         self.assertIn('Local capture',current.comment)
         self.assertNotIn('PSA-RE bits',current.comment)
-        self.assertAlmostEqual(4.5,msg.decode(frames[0][2])['BatteryCurrentCandidate'])
+        self.assertAlmostEqual(18.0,msg.decode(frames[0][2])['BatteryCurrentCandidate'])
         self.assertEqual(0,msg.decode(frames[1][2])['BatteryCurrentCandidate'])
+        self.assertAlmostEqual(-0.4,msg.decode(frames[2][2])['BatteryCurrentCandidate'])
+        self.assertAlmostEqual(-111.2,msg.decode(frames[3][2])['BatteryCurrentCandidate'])
         for _,_,data in frames:
             decoded=msg.decode(data)
             self.assertAlmostEqual(84.8,decoded['BatterySoc'])

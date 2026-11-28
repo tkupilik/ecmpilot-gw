@@ -132,20 +132,29 @@ static void monitor_line(gw_elm_monitor_t *m)
     for (size_t i = 0; i < m->used; ++i)
         if (m->line[i] != ' ' && m->line[i] != '\t') compact[used++] = m->line[i];
     compact[used] = 0;
-    const unsigned id = m->id ? m->id : 0x583;
+    const unsigned id = m->grouped ? m->filter : (m->filter ? m->filter : (m->id ? m->id : 0x583));
+    const unsigned mask = m->grouped ? m->mask : 0x7ff;
     const unsigned dlc = m->dlc ? m->dlc : 7;
     int a = used >= 3 ? hex(compact[0]) : -1;
     int b = used >= 3 ? hex(compact[1]) : -1;
     int c = used >= 3 ? hex(compact[2]) : -1;
-    if (a >= 0 && b >= 0 && c >= 0 && (unsigned)(a*256+b*16+c) == id) {
-        if (dlc > 8 || used != 3 + 2*dlc) { m->invalid = true; return; }
+    const unsigned received_id = a >= 0 && b >= 0 && c >= 0 ? (unsigned)(a*256+b*16+c) : 0xffff;
+    if (received_id <= 0x7ff && (received_id & mask) == id) {
+        unsigned length = dlc;
+        if (m->grouped) {
+            if (used < 3 || (used-3)%2 || used > 19) { m->invalid = true; return; }
+            length = (unsigned)(used-3)/2;
+        }
+        if (length > 8 || used != 3 + 2*length) { m->invalid = true; return; }
         uint8_t bytes[8] = {0};
-        for (size_t i = 0; i < dlc; ++i) {
+        for (size_t i = 0; i < length; ++i) {
             int hi = hex(compact[3 + 2 * i]), lo = hex(compact[4 + 2 * i]);
             if (hi < 0 || lo < 0) { m->invalid = true; return; }
             bytes[i] = (uint8_t)(hi * 16 + lo);
         }
         memcpy(m->data, bytes, sizeof(bytes));
+        m->id = (uint16_t)received_id;
+        m->dlc = (uint8_t)length;
         if (m->frames < UINT32_MAX) ++m->frames;
     }
     m->used = 0;
@@ -156,6 +165,16 @@ void gw_elm_monitor_reset(gw_elm_monitor_t *m, uint16_t id, uint8_t dlc)
     memset(m, 0, sizeof(*m));
     m->id = id;
     m->dlc = dlc;
+    m->filter = id ? id : 0x583;
+    m->mask = 0x7ff;
+}
+
+void gw_elm_monitor_group_reset(gw_elm_monitor_t *m, uint16_t filter, uint16_t mask)
+{
+    memset(m, 0, sizeof(*m));
+    m->filter = filter & mask & 0x7ff;
+    m->mask = mask & 0x7ff;
+    m->grouped = true;
 }
 
 void gw_elm_monitor_feed(gw_elm_monitor_t *m, const uint8_t *data, size_t size)

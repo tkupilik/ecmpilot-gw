@@ -15,6 +15,7 @@
 #include <atomic>
 #include <climits>
 #include <cstring>
+#include <cstdio>
 
 namespace {
 constexpr char TAG[] = "elm327";
@@ -173,7 +174,7 @@ class ElmProcess final : public Rntm::Process {
     uint64_t live_retry_after = 0;
     uint32_t live_backoff_ms = 2000;
     struct {
-        struct pt pt, session_pt, initialize_pt, sample_pt, stop_pt;
+        struct pt pt, session_pt, initialize_pt, filter_pt, sample_pt, stop_pt;
         uint32_t tmr;
         int32_t generation;
         int operation, error;
@@ -182,7 +183,9 @@ class ElmProcess final : public Rntm::Process {
         ble_addr_t target;
         uint16_t connection, service_first, service_last, rx, rx_end, tx, cccd;
         bool failed, complete, write_done, accepting_uart, cleanup, monitoring, monitor_counting;
-        unsigned command, sample_index, received_mask;
+        unsigned command, sample_index, filter_phase, received_mask;
+        unsigned rejected_warned, missing_warned;
+        gw_obd_capture_t capture;
         uint32_t can_frames;
         bool session_ready, captured;
         char filter_command[9];
@@ -288,8 +291,8 @@ class ElmProcess final : public Rntm::Process {
             varstore_write(GW_VAR_ELM_RX_BYTES, rx_bytes);
             if (c.monitoring) {
                 // Process complete frames individually, even when one BLE
-                // notification contains several. The first usable snapshot
-                // observation wins and keeps its original receive timestamp.
+                // notification contains several IDs. Only the first frame of
+                // each requested ID publishes in this receive window.
                 for (unsigned i = 0; i < event.size; ++i) {
                     const uint32_t before = c.monitor.frames;
                     gw_elm_monitor_feed(&c.monitor, event.bytes + i, 1);
@@ -328,11 +331,24 @@ class ElmProcess final : public Rntm::Process {
         const uint8_t *d = c.monitor.data;
         if (c.can_frames < INT32_MAX) ++c.can_frames;
         if (sampling()) {
-            if (!c.captured && gw_obd_publish(c.monitor.id,d,c.monitor.dlc)) {
-                c.captured = true;
-                c.received_mask |= 1U << c.sample_index;
+            const auto *window = gw_obd_window(c.sample_index);
+            const unsigned seen = gw_obd_capture(window,&c.capture,c.monitor.id,d,c.monitor.dlc);
+            if (seen) {
+                c.captured = (c.capture.seen & window->slots) == window->slots;
+                c.received_mask |= c.capture.usable;
                 varstore_write(GW_VAR_ELM_SNAPSHOT_MASK,c.received_mask);
                 varstore_write(GW_VAR_ELM_SNAPSHOT_RECEIVED,__builtin_popcount(c.received_mask));
+                c.missing_warned &= ~seen;
+                if (seen & c.capture.usable) c.rejected_warned &= ~seen;
+                else if (!(c.rejected_warned & seen)) {
+                    char raw_data[25];
+                    for (unsigned i=0; i<c.monitor.dlc; ++i)
+                        snprintf(raw_data+3*i,sizeof(raw_data)-3*i,"%02X ",d[i]);
+                    raw_data[3*c.monitor.dlc] = 0;
+                    ESP_LOGW(TAG,"HSCAN 0x%03X received, no usable values: DLC%u [%s]; advancing",
+                        c.monitor.id,c.monitor.dlc,raw_data);
+                    c.rejected_warned |= seen;
+                }
             }
             return;
         }
@@ -513,16 +529,58 @@ class ElmProcess final : public Rntm::Process {
 
     void select_filter()
     {
-        const auto *target = sampling() ? gw_obd_target(c.sample_index) : nullptr;
-        const unsigned id = target ? target->id : 0x583;
-        gw_elm_monitor_reset(&c.monitor,id,target ? target->dlc : 7);
-        static const char hex[] = "0123456789ABCDEF";
-        memcpy(c.filter_command,"ATCRA000",9);
-        c.filter_command[5] = hex[(id >> 8) & 15];
-        c.filter_command[6] = hex[(id >> 4) & 15];
-        c.filter_command[7] = hex[id & 15];
+        const auto *window = sampling() ? gw_obd_window(c.sample_index) : nullptr;
+        if (window) {
+            gw_elm_monitor_group_reset(&c.monitor,window->filter,window->mask);
+            varstore_write(GW_VAR_ELM_SNAPSHOT_INDEX,__builtin_ctz((unsigned)window->slots)+1);
+        } else gw_elm_monitor_reset(&c.monitor,0x583,7);
+        c.capture = {};
         c.captured = false;
-        if (target) varstore_write(GW_VAR_ELM_SNAPSHOT_INDEX,(int32_t)c.sample_index+1);
+    }
+
+    void filter_command()
+    {
+        const auto *window = sampling() ? gw_obd_window(c.sample_index) : nullptr;
+        if (window && window->mask != 0x7ff)
+            snprintf(c.filter_command,sizeof(c.filter_command),"%s%03X",
+                c.filter_phase ? "ATCM" : "ATCF",c.filter_phase ? window->mask : window->filter);
+        else snprintf(c.filter_command,sizeof(c.filter_command),"ATCRA%03X",window ? (unsigned)window->filter & 0x7ffU : 0x583U);
+    }
+
+    PT_THREAD(FilterCan())
+    {
+        PT_BEGIN(&c.filter_pt);
+        (void)PT_YIELD_FLAG;
+        for (c.filter_phase=0; c.filter_phase <
+                (sampling() && gw_obd_window(c.sample_index)->mask != 0x7ff ? 2U : 1U); ++c.filter_phase) {
+            filter_command();
+            if (!command(c.filter_command)) PT_EXIT(&c.filter_pt);
+            for (c.tmr=2000; !(c.write_done && c.response.ready) && !c.failed && c.tmr; ) { PT_YIELD(&c.filter_pt); }
+            if (expired()) PT_EXIT(&c.filter_pt);
+            c.accepting_uart = false;
+            if (!gw_elm_response_ok(c.response.text)) {
+                ESP_LOGW(TAG,"Adapter rejected HSCAN filter command %s",c.filter_command);
+                reply_error(); fail(GW_ELM_ADAPTER_ERROR); PT_EXIT(&c.filter_pt);
+            }
+        }
+        PT_END(&c.filter_pt);
+    }
+
+    void report_missing()
+    {
+        const auto *window = gw_obd_window(c.sample_index);
+        unsigned missing = window->slots & ~c.capture.seen;
+        unsigned newly_missing = missing & ~c.missing_warned;
+        c.missing_warned = (c.missing_warned & ~window->slots) | missing;
+        if (!newly_missing) return;
+        char ids[GW_OBD_TARGET_COUNT*6+1] = {};
+        unsigned count=0;
+        for (unsigned i=0; i<GW_OBD_TARGET_COUNT; ++i)
+            if (newly_missing & (1U<<i)) {
+                snprintf(ids+6*count,sizeof(ids)-6*count,"0x%03X ",gw_obd_target(i)->id);
+                ++count;
+            }
+        ESP_LOGW(TAG,"HSCAN receive window ended: missing %s",ids);
     }
 
     PT_THREAD(StopMonitor())
@@ -549,16 +607,13 @@ class ElmProcess final : public Rntm::Process {
     {
         PT_BEGIN(&c.sample_pt);
         (void)PT_YIELD_FLAG;
-        // Same first-usable-frame acquisition for every slot, including both
-        // occurrences of 0x3A8 in the fixed round-robin table.
-        for (c.sample_index=0; c.sample_index<(sampling() ? GW_OBD_TARGET_COUNT : 1U); ++c.sample_index) {
+        // One shared receive window for the slow battery IDs; the other IDs
+        // retain exact filters, including two separate 0x3A8 windows.
+        for (c.sample_index=0; c.sample_index<(sampling() ? GW_OBD_WINDOW_COUNT : 1U); ++c.sample_index) {
             if (c.operation == GW_ELM_LIVE && !gw_elm_live_active((uint64_t)esp_timer_get_time()/1000)) break;
             select_filter();
-            if (!command(c.filter_command)) PT_EXIT(&c.sample_pt);
-            for (c.tmr = 2000; !(c.write_done && c.response.ready) && !c.failed && c.tmr; ) { PT_YIELD(&c.sample_pt); }
-            if (expired()) PT_EXIT(&c.sample_pt);
-            c.accepting_uart = false;
-            if (!gw_elm_response_ok(c.response.text)) { reply_error(); fail(GW_ELM_ADAPTER_ERROR); PT_EXIT(&c.sample_pt); }
+            PT_SPAWN(&c.sample_pt,&c.filter_pt,FilterCan());
+            if (c.failed) PT_EXIT(&c.sample_pt);
             c.monitoring = true;
             c.monitor_counting = true;
             c.monitor_started = (uint64_t)esp_timer_get_time()/1000;
@@ -572,8 +627,8 @@ class ElmProcess final : public Rntm::Process {
                 varstore_write(GW_VAR_ELM_HSCAN_DURATION_MS,(int32_t)((uint64_t)esp_timer_get_time()/1000-c.monitor_started));
             PT_SPAWN(&c.sample_pt,&c.stop_pt,StopMonitor());
             if (c.failed) PT_EXIT(&c.sample_pt);
-            if (sampling())
-                ESP_LOGD(TAG,"Snapshot 0x%03X: %s",c.monitor.id,c.captured ? "observed" : "no usable frame in 2 s");
+            if (sampling() && (c.operation != GW_ELM_LIVE || gw_elm_live_active((uint64_t)esp_timer_get_time()/1000)))
+                report_missing();
         }
         c.result = (sampling() ? c.received_mask != 0 : raw(GW_VAR_ELM_HSCAN_FRAMES) != 0) ? GW_ELM_OK : GW_ELM_NO_DATA;
         PT_END(&c.sample_pt);
@@ -673,7 +728,8 @@ done:
         if (running && c.operation == GW_ELM_LIVE)
             varstore_write(GW_VAR_ELM_SNAPSHOT_CONSUMED,raw(GW_VAR_ELM_SNAPSHOT_REQUESTED));
         if (!running) gw_elm_refresh_poll();
-        if (!running && raw(GW_VAR_REQUEST_ELM_GENERATION) != raw(GW_VAR_ELM_COMPLETED)) {
+        if (!running && !raw(GW_VAR_OTA_ACTIVE) &&
+            raw(GW_VAR_REQUEST_ELM_GENERATION) != raw(GW_VAR_ELM_COMPLETED)) {
             c = {};
             c.generation = raw(GW_VAR_REQUEST_ELM_GENERATION);
             c.operation = raw(GW_VAR_REQUEST_ELM_OPERATION);

@@ -10,8 +10,8 @@
   "source_default_samples": 1357396,
   "source_commit": "67f7581e7622410efdbb29c7eda3b86982b9b450",
   "source_archive_sha256": "405cf360b4fcef85391caffd2a142769b4394ef82dc4ad2f7f879ca36717d951",
-  "dbc_sha256": "ee8ce9ce8c8796b9dfa162f535971f6572f76f52cbc504eb499c0f312b4eebe1",
-  "cantools_version": "41.4.0",
+  "dbc_sha256": "f01acc37065a0f231d189a79654e5f8ff338bc2c8e6597cf6f8690bc36b9a3de",
+  "cantools_version": "44.2.1",
   "observed_ids": 89,
   "messages_with_database_fields": 84,
   "raw_only_messages": 5,
@@ -5944,8 +5944,8 @@
           "id_hex": "5C3",
           "signal": "BatteryCurrentCandidate",
           "count": 47,
-          "min": 0.7000000000000001,
-          "max": 1.7000000000000002
+          "min": 2.8000000000000003,
+          "max": 6.800000000000001
         },
         {
           "id_hex": "5C3",

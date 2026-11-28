@@ -18,7 +18,8 @@ class Monitor(c.Structure):
     _fields_ = [('line', c.c_char*64), ('used', c.c_size_t), ('frames', c.c_uint32),
                 ('data', c.c_uint8*8), ('adapter_error', c.c_uint8), ('invalid_byte', c.c_uint8),
                 ('ready', c.c_bool), ('overflow', c.c_bool), ('invalid', c.c_bool),
-                ('id',c.c_uint16),('dlc',c.c_uint8)]
+                ('id',c.c_uint16),('dlc',c.c_uint8),('filter',c.c_uint16),
+                ('mask',c.c_uint16),('grouped',c.c_bool)]
 
 
 class ElmTests(unittest.TestCase):

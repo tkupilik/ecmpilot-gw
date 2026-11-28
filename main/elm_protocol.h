@@ -40,8 +40,12 @@ typedef struct {
     bool ready, overflow, invalid;
     uint16_t id;
     uint8_t dlc;
+    uint16_t filter, mask;
+    bool grouped;
 } gw_elm_monitor_t;
 void gw_elm_monitor_reset(gw_elm_monitor_t *monitor, uint16_t id, uint8_t dlc);
+// Group mode reports each matching 11-bit ID and its actual DLC independently.
+void gw_elm_monitor_group_reset(gw_elm_monitor_t *monitor, uint16_t filter, uint16_t mask);
 void gw_elm_monitor_feed(gw_elm_monitor_t *monitor, const uint8_t *data, size_t size);
 // DBC candidate only: third byte minus 40 C, with basic availability checks.
 bool gw_elm_hscan_temperature(const uint8_t data[7], int32_t *temperature_mc);
