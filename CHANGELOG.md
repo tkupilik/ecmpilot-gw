@@ -2,6 +2,17 @@
 
 ## Unreleased - 2026-11-13 (firmware 0.6.0)
 
+- Fix charging schedules taking ownership of a manually delayed vehicle and
+  incorrectly enabling immediate charging at the end of a blocked period.
+  Require current charging in immediate mode, recheck before the first mode TX,
+  and persist ownership only for that pause. Manual mode/time changes relinquish
+  ownership. Discard unsafe legacy pause records on upgrade, retaining periods.
+
+- Log the precise failed ELM stage/AT command, response bytes and write completion.
+  Latch automatic adapter failures through reconnect attempts in varstore and
+  expose them through web and UDP/BLE diagnostics. Quiet HSCAN and manual UDS
+  timeouts remain distinct from adapter failures; INFO vehicle control is independent.
+
 - Group seven slow HSCAN IDs under ELM filter/mask `500/71C`, reducing passive
   acquisition from twelve receive windows to six. Preserve both `0x3A8` samples,
   logical slot masks and independent observation ages. Complete each requested

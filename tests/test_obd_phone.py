@@ -1,5 +1,6 @@
 """Phone configuration retries and paged, passive varstore observations."""
 import unittest
+import ctypes as c
 from test_udp import Codec, BOOT
 
 
@@ -67,8 +68,44 @@ class ObdPhoneTests(unittest.TestCase):
             if name.startswith('obd.'):
                 self.g.set(name,2147483647,force=False)
         self.g.advance(0xffffffff)
+        self.fault(5, 4, 263, 4, b'ATFCSD300000')
         for op,args in [('elm327.get',{})]+[('obd.get',{'page':p}) for p in range(5)]:
             self.call(op,args,gw='g'*80,client_session='a'*32,correlation_id=0xffffffff)
+
+    def fault(self, operation, result, error, step, command):
+        self.g.lib.gw_elm_fault_report.argtypes = [c.c_int, c.c_int, c.c_int, c.c_int, c.c_char_p]
+        self.g.lib.gw_elm_fault_report(operation, result, error, step, command)
+
+    def test_unresponsive_adapter_is_reported_during_retries_without_blocking_vehicle(self):
+        self.assertIsNone(self.call('elm327.get')['elm327']['fault'])
+        self.fault(5, 4, 263, 7, b'ATI')
+        expected = dict(result=4, error=263, stage='initialize', command='ATI')
+        self.assertEqual(expected, self.call('elm327.get')['elm327']['fault'])
+        # Starting a retry resets its operation result, not the latched fault.
+        self.g.set('elm.result', 1, force=False)
+        self.g.set('elm.stack_active', 1, force=False)
+        self.assertEqual(expected, self.call('elm327.get')['elm327']['fault'])
+        self.g.set('battery.soc_pct_x10', 720, force=False)
+        self.assertEqual(72, self.call('state.get')['state']['soc_pct']['value'])
+        self.assertIn('readings', self.call('obd.get', dict(page=0))['obd'])
+        self.g.lib.gw_elm_fault_clear()
+        self.assertIsNone(self.call('elm327.get')['elm327']['fault'])
+
+    def test_quiet_can_bus_scan_and_uds_timeout_are_not_automatic_adapter_faults(self):
+        for operation, result in [(5,3), (4,3), (1,4), (2,4), (3,4), (5,8)]:
+            self.fault(operation,result,263,9,b'ATMA')
+            self.assertIsNone(self.call('elm327.get')['elm327']['fault'])
+        self.fault(4,4,263,8,b'ATCF500')
+        self.assertEqual(dict(result=4,error=263,stage='filter',command='ATCF'),
+                         self.call('elm327.get')['elm327']['fault'])
+
+    def test_connect_failure_and_monitor_stop_timeout_have_distinct_stages(self):
+        self.fault(5,5,531,2,None)
+        self.assertEqual(dict(result=5,error=531,stage='connect',command=''),
+                         self.call('elm327.get')['elm327']['fault'])
+        self.fault(5,4,263,10,b' ')
+        self.assertEqual('stop', self.call('elm327.get')['elm327']['fault']['command'])
+        self.assertEqual('stop', self.call('elm327.get')['elm327']['fault']['stage'])
 
 
 if __name__ == '__main__':

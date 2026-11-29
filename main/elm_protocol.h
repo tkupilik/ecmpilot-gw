@@ -22,6 +22,10 @@ typedef enum {
     GW_ELM_OVERFLOW, GW_ELM_SECURITY_REQUIRED, GW_ELM_MEMORY_ERROR,
 } gw_elm_result_t;
 
+// Compact varstore representation; full filter arguments remain in the failure log.
+int gw_elm_command_code(const char *command);
+const char *gw_elm_command_name(int code);
+
 void gw_elm_response_reset(gw_elm_response_t *response);
 void gw_elm_response_feed(gw_elm_response_t *response, const uint8_t *data, size_t size);
 bool gw_elm_response_ok(const char *text);

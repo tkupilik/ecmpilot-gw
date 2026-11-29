@@ -15,6 +15,9 @@ class ChargeScheduleTests(unittest.TestCase):
         self.lib.gw_vehicle_clock_receive.restype=ct.c_bool
         self.lib.gw_charge_schedule_blocks_sleep.restype=ct.c_bool
         self.native='B9 C2'  # preserve reserved bits and 07:30
+        self.g.set('charge.state',2,force=False)
+        self.g.set('bsi.charging_hmi_state',1,force=False)
+        self.h.frame(0x160,self.native)
 
     def tearDown(self):
         self.lib.gw_test_nvs_reset()
@@ -124,7 +127,7 @@ class ChargeScheduleTests(unittest.TestCase):
     def test_storage_failure_cannot_start_pause(self):
         self.clock();self.g.set('charge.connected',1,force=False);self.save()
         self.lib.gw_test_nvs_fail_commit(1);self.pump()
-        self.assertEqual([],self.h.frames);self.assertEqual('storage_error',self.status()['state'])
+        self.assertEqual([],self.h.sent(0x35B));self.assertEqual('storage_error',self.status()['state'])
         self.lib.gw_test_nvs_fail_commit(0)
 
     def test_lost_pause_ack_still_undoes_a_submitted_mode_at_end(self):
@@ -132,6 +135,7 @@ class ChargeScheduleTests(unittest.TestCase):
         self.h.pump(6000,reply=lambda f:self.h.frame(0x160,self.native) if f[1]==0x394 else None)
         self.assertEqual(3,len(self.h.sent(0x35B)));self.assertFalse(self.status()['active'])
         self.assertTrue(self.lib.gw_charge_schedule_blocks_sleep())
+        self.native='F9 C2'  # vehicle accepted the pause; its acknowledgement was lost
         self.clock(9);self.pump()
         self.assertEqual(bytes.fromhex('B9 C2'),self.h.sent(0x35B)[-1][2])
         self.assertEqual(0,self.g.read('charge_plan.pending'))
@@ -147,6 +151,7 @@ class ChargeScheduleTests(unittest.TestCase):
         self.h.pump(1000,reply=lambda f:self.h.frame(0x160,self.native) if f[1]==0x394 else None)
         self.assertEqual(1,len(self.h.sent(0x35B)))
         self.h.setUp();self.g,self.lib=self.h.g,self.h.lib
+        self.native='F9 C2'  # retained vehicle mode after gateway restart
         self.clock(9);self.pump();self.assertEqual(bytes.fromhex('B9 C2'),self.h.sent(0x35B)[-1][2])
 
     def test_failed_journal_clear_retries_storage_without_replaying_can(self):
@@ -174,7 +179,111 @@ class ChargeScheduleTests(unittest.TestCase):
         auto=self.g.call(self.g.request('auto_refresh.get',{}))['auto_refresh']
         args={'rev':auto['rev'],'enabled':True,'standby_min':1,'charging_min':1,'min_aux_soc_pct':50}
         self.g.call(self.g.request('auto_refresh.set',args));self.lib.gw_vehicle_control_tick()
-        self.g.advance(59000);self.clock(7);self.pump()
+        self.g.advance(59000);self.clock(7)
+        self.g.set('charge.state',2,force=False);self.g.set('bsi.charging_hmi_state',1,force=False);self.h.frame(0x160,self.native)
+        self.pump()
         self.assertEqual(1,len(self.h.sent(0x394)))
         current=self.g.call(self.g.request('auto_refresh.get',{}))['auto_refresh']
         self.assertGreater(current['remaining_ms'],57000)
+
+    def test_manual_delayed_0500_is_never_owned_or_resumed_at_2000(self):
+        self.clock(15,45,day=28);self.g.set('charge.connected',1,force=False)
+        self.native='C1 2C';self.h.frame(0x160,self.native)
+        self.g.set('charge.state',1,force=False)
+        self.save(slots=[self.slot('06:00','20:00')]);self.pump()
+        self.assertEqual('skipped',self.status()['state'])
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+        self.clock(20,0,day=28);self.pump()
+        self.assertEqual([],self.h.frames)
+
+    def test_delayed_mode_wins_even_if_charging_status_still_says_charging(self):
+        self.clock();self.g.set('charge.connected',1,force=False)
+        self.native='F9 C2';self.h.frame(0x160,self.native)
+        self.save();self.pump();self.clock(9);self.pump()
+        self.assertEqual([],self.h.frames)
+
+    def test_disabled_evening_period_has_no_edges(self):
+        self.clock(15,45,day=28);self.g.set('charge.connected',1,force=False)
+        self.save(slots=[self.slot('00:00','02:00'),self.slot('06:00','20:00',enabled=False)])
+        self.pump();self.clock(20,0,day=28);self.pump()
+        self.assertEqual([],self.h.frames)
+
+    def test_stale_waiting_fault_complete_and_forced_charging_cannot_pause(self):
+        for state in (0,1,3,4):
+            self.setUp();self.clock();self.g.set('charge.connected',1,force=False)
+            self.g.set('charge.state',state,force=False);self.save();self.pump()
+            self.assertEqual([],self.h.frames)
+        self.setUp();self.clock();self.g.set('charge.connected',1,force=False)
+        self.g.advance(6000);self.save();self.pump();self.assertEqual([],self.h.frames)
+        self.setUp();self.clock();self.g.set('charge.connected',1,force=False)
+        self.g.set('charge.state',1,force=False);self.g.set('charge.state',2)
+        self.save();self.pump();self.assertEqual([],self.h.frames)
+
+    def test_refresh_reveals_manual_delay_before_first_tx(self):
+        self.clock();self.g.set('charge.connected',1,force=False)
+        self.save();self.native='F9 C2';self.pump()
+        self.assertEqual([],self.h.sent(0x35B));self.assertEqual(0,self.g.read('charge_plan.pending'))
+        self.clock(9);self.pump();self.assertEqual([],self.h.sent(0x35B))
+
+    def test_manual_same_mode_request_releases_ownership(self):
+        self.clock();self.g.set('charge.connected',1,force=False);self.save();self.pump()
+        self.assertTrue(self.status()['active'])
+        self.h.start(self.h.action('charge.mode.set',{'mode':'deferred','start_local':'07:30','timezone':'Europe/Prague'}))
+        self.pump();self.assertEqual(0,self.g.read('charge_plan.pending'))
+        count=len(self.h.sent(0x35B));self.clock(9);self.pump()
+        self.assertEqual(count,len(self.h.sent(0x35B)))
+
+    def test_external_time_change_releases_ownership_and_survives_restart(self):
+        self.clock();self.g.set('charge.connected',1,force=False);self.save();self.pump()
+        self.native='C1 2C';self.h.frame(0x160,self.native);self.pump(1000)
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+        self.h.setUp();self.g,self.lib=self.h.g,self.h.lib
+        self.clock(9);self.pump();self.assertEqual([],self.h.frames)
+
+    def test_resume_refresh_cannot_overwrite_changed_native_time(self):
+        self.clock();self.g.set('charge.connected',1,force=False);self.save();self.pump()
+        count=len(self.h.sent(0x35B));self.native='C1 2C'
+        self.clock(9);self.pump()
+        self.assertEqual(count,len(self.h.sent(0x35B)))
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+
+    def test_unacknowledged_pause_not_applied_does_not_send_resume(self):
+        self.clock();self.g.set('charge.connected',1,force=False);self.save()
+        self.h.pump(6000,reply=lambda f:self.h.frame(0x160,self.native) if f[1]==0x394 else None)
+        count=len(self.h.sent(0x35B));self.clock(9);self.pump()
+        self.assertEqual(count,len(self.h.sent(0x35B)))
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+
+    def test_manual_override_storage_retry_cannot_restore_pause(self):
+        self.clock();self.g.set('charge.connected',1,force=False);self.save();self.pump()
+        self.lib.gw_test_nvs_fail_commit(1)
+        self.h.start(self.h.action('charge.mode.set',{'mode':'deferred','start_local':'05:00','timezone':'Europe/Prague'}))
+        self.pump();count=len(self.h.sent(0x35B));self.clock(9);self.pump()
+        self.assertEqual(count,len(self.h.sent(0x35B)))
+        self.lib.gw_test_nvs_fail_commit(0);self.g.advance(60000);self.pump()
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+        self.assertEqual(count,len(self.h.sent(0x35B)))
+
+    def test_upgrade_discards_legacy_ownership_but_preserves_periods(self):
+        self.save(slots=[self.slot('06:00','20:00')]);revision=self.status()['rev']
+        self.lib.gw_test_nvs_charge_pause_v1()
+        self.h.setUp();self.g,self.lib=self.h.g,self.h.lib
+        self.assertEqual(revision,self.status()['rev'])
+        self.assertEqual('06:00',self.status()['blocked_intervals'][0]['from'])
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+        self.clock(20);self.pump();self.assertEqual([],self.h.frames)
+
+    def test_charge_stops_after_refresh_before_mode_submission(self):
+        self.clock();self.g.set('charge.connected',1,force=False);self.save()
+        for _ in range(100):
+            self.h.step(serve=False)
+            if self.g.read('control.tx.id')==0x35B and self.g.read('control.tx.pending')==1:
+                break
+            f=self.h.drain()
+            if f:self.reply(f)
+        else:self.fail('Mode frame was not prepared')
+        self.g.set('charge.state',1,force=False)
+        self.assertIsNone(self.h.drain())
+        self.pump();self.assertEqual([],self.h.sent(0x35B))
+        self.assertEqual(0,self.g.read('charge_plan.pending'))
+        self.clock(9);self.pump();self.assertEqual([],self.h.sent(0x35B))

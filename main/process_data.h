@@ -432,6 +432,11 @@ typedef enum {
     GW_VAR_ENERGY_BALANCE_LO, GW_VAR_ENERGY_BALANCE_HI,
     GW_VAR_ENERGY_RAW_USED, GW_VAR_ENERGY_RAW_BALANCE, GW_VAR_ENERGY_RAW_RECOVERED,
     GW_VAR_ENERGY_RAW_BYTE4, GW_VAR_ENERGY_RAW_SOE,
+    // Latched automatic OBD transport failure; independent of the current retry.
+    GW_VAR_ELM_FAULT_RESULT,
+    GW_VAR_ELM_FAULT_ERROR,
+    GW_VAR_ELM_FAULT_STEP,
+    GW_VAR_ELM_FAULT_COMMAND,
     GW_VAR_COUNT,
 } gw_variable_id_t;
 

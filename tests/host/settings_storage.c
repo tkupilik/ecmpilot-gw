@@ -18,6 +18,10 @@ void gw_test_nvs_auto_refresh_v1(void) {
     const uint32_t v1[] = {1, 17, 1, 45, 3, 550};
     saved.exists = 1; memcpy(saved.auto_refresh, v1, sizeof(v1)); saved.auto_size = sizeof(v1);
 }
+void gw_test_nvs_charge_pause_v1(void) {
+    const uint32_t v1[] = {1, 2, 14150000};
+    saved.exists = 1; memcpy(saved.charge_pause, v1, sizeof(v1)); saved.pause_size = sizeof(v1);
+}
 size_t gw_test_nvs_blob_size(void) { return saved.size; }
 void gw_test_nvs_ap_password(const char *password) { saved.exists = 1; strcpy(saved.ap_password, password); }
 void gw_test_nvs_hostname(const char *hostname) { saved.exists = 1; strcpy(saved.hostname, hostname); }

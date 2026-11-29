@@ -771,6 +771,7 @@ function render(s){
   el('diagnostics').textContent='HSCAN 500 kbit/s · TX 6B4 / RX 694 · DID D87D\nRequest '+(s.request||0)+' / completed '+(s.completed||0)+'\nELM identified: '+(s.identified?'yes':'no')+' · commands: '+(s.tx_count||0)+' · RX bytes: '+(s.rx_bytes||0)+'\nBluetooth allocated: '+(s.stack_active?'yes':'no')+' · error: '+(s.last_error||0);
   el('diagnostics').textContent+='\nSnapshot: 11 HSCAN IDs in 6 receive windows · '+(s.hscan_silent_mode===1?'ATCSM1 accepted':s.hscan_silent_mode===2?'CSM unsupported; standard ATMA default':'monitor mode not checked');
   el('diagnostics').textContent+='\nLast snapshot: '+(s.snapshot_received||0)+'/12 usable slots, '+((s.snapshot_duration_ms||0)/1000).toFixed(1)+' s';
+  if(s.fault)el('diagnostics').textContent+='\nOBD adapter fault: stage='+s.fault.stage+' · command='+(s.fault.command||'none')+' · result='+s.fault.result+' · error='+s.fault.error;
   const devices=el('devices');devices.replaceChildren();
   for(const adapter of s.scan||[]){
     const button=document.createElement('button');button.type='button';button.disabled=!!s.busy||!!s.stack_active;

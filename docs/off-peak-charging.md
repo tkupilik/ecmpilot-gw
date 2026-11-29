@@ -9,11 +9,16 @@ above Schedules; the independent native delayed-mode/time controls save automati
 
 ## Behavior
 
-- On entry to a blocked period, use the last actual `charge.connected` sample.
-  A known connected cable admits a delayed-charging request; unknown/disconnected
-  state skips the period without waking the vehicle. Force is not physical proof.
+- On entry to a blocked period, require actual charging (`charge.state = 2` and
+  raw BSI charging HMI = 1), an immediate native mode, and a known connected cable.
+  Charging and native mode samples must be at most five seconds old. Unknown,
+  stale, waiting, already delayed, complete or fault states skip the period
+  without waking the vehicle. Force cannot supply physical evidence.
 - Once admitted, the existing bounded wake/refresh/`35B`/`160` controller changes
   mode. It **preserves the car's stored start minute and reserved bits**.
+  Recheck charging and immediate mode after refresh and before the first mode
+  transmission. Only then persist the scheduler's own pause intent. Repeating
+  an already active delayed mode never creates ownership.
 - At the end of a pause made by GW, request immediate charging, including when
   the cable has since been unplugged, SOC changed or BSI is asleep. There is no
   cable/SOC admission condition on this undo. Shared transport/readback checks
@@ -31,6 +36,12 @@ above Schedules; the independent native delayed-mode/time controls save automati
   not replayed.
 - Disabling the feature or removing the active interval undoes its own pause.
   It does not change a delayed mode that was never requested by this scheduler.
+- An explicit charge mode/time request through GW releases pause ownership,
+  including a request for the same mode/time. A changed native mode/time observed
+  on CAN also releases it. Refresh and climate requests do not transfer ownership.
+  Recheck the owned mode/time after the resume refresh so an intervening manual
+  edit is not overwritten. An identical external command with no observable CAN
+  state change cannot be distinguished from the existing vehicle state.
 
 Each mode operation keeps the existing controller's timeouts and TX retry
 budgets. An edge has at most three operations, with 60 seconds between failed
@@ -68,12 +79,17 @@ evaluation. Vehicle clock edits are followed without timezone correction.
 ## Persistence and low power
 
 NVS `gateway/charge_plan` holds versioned settings and revision. Separate
-`gateway/charge_pause` is a small operation journal: write pause intent before
-admission, mark it confirmed after matching readback, and clear it after a
-confirmed immediate request. A reset after TX but before ACK still leaves an
-undo obligation. A failed attempt with no mode submitted clears the intent;
-an ambiguous submitted pause is conservatively undone at its end. Journal
-failure before a pause prevents CAN admission. A journal-clear failure retries
+`gateway/charge_pause` is a small version-2 operation journal containing the
+owned delayed mode/time: write intent after the charging/immediate checks,
+just before the first mode TX, mark it confirmed after matching readback, and
+clear it after a confirmed immediate request or a manual override.
+Legacy version-1 ownership is discarded on upgrade because it could have been
+acquired from an already manually delayed vehicle. Configured periods and the
+vehicle's mode/time are preserved; no resume is sent for that legacy record.
+A reset after TX but before ACK still leaves an undo obligation. A failed attempt with no mode submitted clears the intent;
+an ambiguous submitted pause is undone at its end only if the refreshed native
+mode/time still matches its owned target. Journal failure before a pause prevents
+CAN admission. A journal-clear failure retries
 storage without repeatedly sending a successful immediate request.
 
 Automatic deep sleep is inhibited while the feature is enabled with a known
@@ -114,7 +130,8 @@ Completion reloads an enabled automatic-refresh interval, like the SOC limiter,
 so its own fresh-data preamble is not immediately followed by a redundant refresh.
 
 Host checks exercise the real controller/mailboxes/NVS with no CAN interface:
-overnight/weekdays, overlap, cable gating, unconditional undo admission,
+overnight/weekdays, overlap, charging/immediate admission, unconditional cable/SOC undo admission,
+manual delay rejection, manual override, disabled intervals, legacy ownership migration,
 preserved native time, clock loss, restart before/after acknowledgement, bounded
 wake failure, failed journal writes, CAS and maximum packets. Browser and Android
 tests cover drafts, validation, GMT semantics and demo configuration. Physical

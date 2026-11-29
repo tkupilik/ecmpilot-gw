@@ -10,6 +10,15 @@ enum { GW_ELM_SCAN = 1, GW_ELM_READ_TEMPERATURE = 2, GW_ELM_LISTEN_HSCAN = 3, GW
 enum { GW_ELM_IDLE, GW_ELM_STARTING, GW_ELM_SCANNING, GW_ELM_CONNECTING,
        GW_ELM_DISCOVERING, GW_ELM_INITIALIZING, GW_ELM_READING, GW_ELM_STOPPING,
        GW_ELM_DONE, GW_ELM_FAILED };
+enum { GW_ELM_STEP_NONE, GW_ELM_STEP_STACK, GW_ELM_STEP_CONNECT,
+       GW_ELM_STEP_SERVICE, GW_ELM_STEP_CHARACTERISTICS, GW_ELM_STEP_DESCRIPTORS,
+       GW_ELM_STEP_SUBSCRIBE, GW_ELM_STEP_INITIALIZE, GW_ELM_STEP_FILTER,
+       GW_ELM_STEP_MONITOR, GW_ELM_STEP_STOP, GW_ELM_STEP_UDS };
+const char *gw_elm_step_name(int step);
+// Automatic sampling faults survive reconnect attempts, until initialization succeeds.
+// A quiet CAN bus and UDS NRCs are not adapter failures.
+void gw_elm_fault_report(int operation, int result, int error, int step, const char *command);
+void gw_elm_fault_clear(void);
 esp_err_t gw_elm_init(void);
 esp_err_t gw_elm_start(void);
 esp_err_t gw_elm_save(const cJSON *json, const char **reason);

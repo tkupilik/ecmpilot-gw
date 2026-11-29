@@ -2,6 +2,30 @@
 #include "elm_protocol.h"
 #include <string.h>
 
+static const char *const command_names[] = {
+    "", "ATI", "ATE0", "ATL0", "ATS1", "ATH1", "ATD0", "ATPC", "ATSP6",
+    "ATCAF0", "ATCFC0", "ATCSM1", "ATCAF1", "ATCFC1", "ATSH6B4",
+    "ATCRA694", "ATFCSH6B4", "ATFCSD300000", "ATFCSM1", "ATST64", "ATAT1",
+    "ATCF", "ATCM", "ATCRA", "ATMA", "stop", "22D87D"
+};
+
+const char *gw_elm_command_name(int code)
+{
+    return code >= 0 && (unsigned)code < sizeof(command_names)/sizeof(command_names[0]) ? command_names[code] : "";
+}
+
+int gw_elm_command_code(const char *command)
+{
+    if (!command) return 0;
+    if (!strcmp(command," ")) return 25;
+    for (unsigned i=1; i<sizeof(command_names)/sizeof(command_names[0]); ++i)
+        if (!strcmp(command,command_names[i])) return (int)i;
+    if (!strncmp(command,"ATCRA",5)) return 23;
+    if (!strncmp(command,"ATCF",4)) return 21;
+    if (!strncmp(command,"ATCM",4)) return 22;
+    return 0;
+}
+
 void gw_elm_response_reset(gw_elm_response_t *r)
 {
     memset(r, 0, sizeof(*r));

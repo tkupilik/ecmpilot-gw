@@ -354,6 +354,11 @@ static PT_THREAD(SetChargeMode(void))
                 (c.minute >= 0 ? (unsigned)c.minute : c.mode_payload & 0x7FF);
             c.mode_payload_valid = true;
         }
+        if (c.scheduled && !c.schedule_mode_sent &&
+            !(c.kind == GW_CONTROL_DEFERRED ? gw_charge_schedule_claim_pause(c.mode_payload) :
+              gw_charge_schedule_resume_current())) {
+            c.result = GW_CONTROL_RESULT_NOT_READY; PT_EXIT(&c.charge_pt);
+        }
         // A lost response must retry the same target. Do not activate another
         // refresh merely because the readback being waited for is now stale.
         c.tx.payload = c.mode_payload;
@@ -789,6 +794,8 @@ void gw_vehicle_control_tick(void)
             (kind == GW_CONTROL_IMMEDIATE && (minute < -1 || minute > 1439)))) {
             finish(GW_CONTROL_RESULT_CONFIG); return;
         }
+        if (c.active && (kind == GW_CONTROL_DEFERRED || kind == GW_CONTROL_IMMEDIATE))
+            gw_charge_schedule_manual_override();
     }
     c.now = now;
     if (c.active && c.limited && !limit_permitted(false)) finish(GW_CONTROL_RESULT_NOT_READY);
@@ -839,6 +846,8 @@ bool gw_vehicle_control_prepare(uint32_t *consumed, uint32_t *id, uint8_t *lengt
         (identifier == 0x35B && len == 2 && payload >= 0x8000 && payload <= 65535 &&
          (payload & 0x7FF) <= 1439 && current_phase == GW_CONTROL_MODE_TX)));
     if ((c.scheduled && !gw_charge_schedule_permitted(c.kind == GW_CONTROL_DEFERRED)) ||
+        (c.scheduled && c.kind == GW_CONTROL_DEFERRED && identifier == 0x35B &&
+            !c.schedule_mode_sent && !gw_charge_schedule_can_pause()) ||
         (c.limited && !limit_permitted(identifier == 0x35B)) ||
         !gw_vehicle_control_available() || !raw(GW_VAR_CONTROL_TX_GENERATION, 200, 0) ||
         (!command && !(wake && !normal()))) {

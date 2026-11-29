@@ -25,6 +25,40 @@ static int32_t raw(size_t id)
 
 static bool configured(void) { return saved.address_hi16 || saved.address_lo32; }
 
+const char *gw_elm_step_name(int step)
+{
+    static const char *const names[] = {"unknown", "stack", "connect", "service", "characteristics",
+        "descriptors", "subscribe", "initialize", "filter", "monitor", "stop", "uds"};
+    return step >= 0 && (unsigned)step < sizeof(names)/sizeof(names[0]) ? names[step] : "unknown";
+}
+
+void gw_elm_fault_clear(void)
+{
+    varstore_write(GW_VAR_ELM_FAULT_RESULT, 0);
+}
+
+void gw_elm_fault_report(int operation, int result, int error, int step, const char *command)
+{
+    if ((operation != GW_ELM_LIVE && operation != GW_ELM_SNAPSHOT) ||
+        result < GW_ELM_TIMEOUT || result > GW_ELM_MEMORY_ERROR || result == GW_ELM_NEGATIVE) return;
+    varstore_write(GW_VAR_ELM_FAULT_ERROR, error);
+    varstore_write(GW_VAR_ELM_FAULT_STEP, step);
+    varstore_write(GW_VAR_ELM_FAULT_COMMAND, gw_elm_command_code(command));
+    varstore_write(GW_VAR_ELM_FAULT_RESULT, result);
+}
+
+static void fault_json(cJSON *j)
+{
+    int result = raw(GW_VAR_ELM_FAULT_RESULT);
+    if (!result) { cJSON_AddNullToObject(j,"fault"); return; }
+    cJSON *fault = cJSON_AddObjectToObject(j,"fault");
+    if (!fault) return;
+    cJSON_AddNumberToObject(fault,"result",result);
+    cJSON_AddNumberToObject(fault,"error",raw(GW_VAR_ELM_FAULT_ERROR));
+    cJSON_AddStringToObject(fault,"stage",gw_elm_step_name(raw(GW_VAR_ELM_FAULT_STEP)));
+    cJSON_AddStringToObject(fault,"command",gw_elm_command_name(raw(GW_VAR_ELM_FAULT_COMMAND)));
+}
+
 static bool valid(const config_t *s)
 {
     return s->version == 1 && s->revision >= 1 && s->revision <= INT32_MAX &&
@@ -71,6 +105,7 @@ esp_err_t gw_elm_init(void)
         GW_VAR_ELM_SNAPSHOT_REQUESTED, GW_VAR_ELM_SNAPSHOT_CONSUMED, GW_VAR_ELM_SNAPSHOT_INDEX,
         GW_VAR_ELM_SNAPSHOT_RECEIVED, GW_VAR_ELM_SNAPSHOT_MASK, GW_VAR_ELM_SNAPSHOT_DURATION_MS};
     for (size_t i = 0; i < sizeof(initial) / sizeof(initial[0]); ++i) varstore_write(initial[i], 0);
+    gw_elm_fault_clear();
     return ESP_OK;
 }
 
@@ -131,7 +166,7 @@ esp_err_t gw_elm_save(const cJSON *json, const char **reason)
             if (error == ESP_OK) error = nvs_commit(handle);
             nvs_close(handle);
         }
-        if (error == ESP_OK) { saved = candidate; publish(); *reason = NULL; }
+        if (error == ESP_OK) { saved = candidate; publish(); gw_elm_fault_clear(); *reason = NULL; }
         else *reason = "storage_error";
     }
     xSemaphoreGive(lock);
@@ -257,6 +292,7 @@ cJSON *gw_elm_phone_json(void)
     cJSON_AddNumberToObject(j, "completed", raw(GW_VAR_ELM_COMPLETED));
     cJSON_AddNumberToObject(j, "operation", raw(GW_VAR_REQUEST_ELM_OPERATION));
     cJSON_AddNumberToObject(j, "result", raw(GW_VAR_ELM_RESULT));
+    fault_json(j);
     xSemaphoreGive(lock);
     cJSON *scan = cJSON_AddArrayToObject(j, "scan");
     int count = raw(GW_VAR_ELM_SCAN_COUNT);
@@ -300,6 +336,7 @@ cJSON *gw_elm_json(void)
     };
     for (size_t i = 0; i < sizeof(fields) / sizeof(fields[0]); ++i)
         cJSON_AddNumberToObject(j, fields[i].key, raw(fields[i].id));
+    fault_json(j);
     varstore_snapshot_t sample = varstore_inspect(GW_VAR_ELM_TEMPERATURE_MC, 0);
     if (sample.state != VARSTORE_INVALID) {
         cJSON_AddNumberToObject(j, "temperature_mc", sample.value);

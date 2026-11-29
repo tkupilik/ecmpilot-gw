@@ -430,6 +430,10 @@ static const varstore_definition_t definitions[GW_VAR_COUNT] = {
     [GW_VAR_ENERGY_RAW_RECOVERED] = {"obd.energy.raw_recovered", "3A8 byte 3 bits 7..1", "raw", 0},
     [GW_VAR_ENERGY_RAW_BYTE4] = {"obd.energy.raw_byte4", "Uninterpreted 3A8 byte 4", "raw", 0},
     [GW_VAR_ENERGY_RAW_SOE] = {"obd.energy.raw_relative_soe", "3A8 bits 39|10; relative SOC raw x 0.125 percent", "raw", 0},
+    [GW_VAR_ELM_FAULT_RESULT] = {"elm.fault.result", "Latched automatic OBD transport failure; 0 after adapter initialization succeeds", "enum", 0},
+    [GW_VAR_ELM_FAULT_ERROR] = {"elm.fault.error", "ESP/NimBLE error at the failed OBD step", "code", 0},
+    [GW_VAR_ELM_FAULT_STEP] = {"elm.fault.step", "Failed OBD step: 1 stack,2 connect,3 service,4 characteristics,5 descriptors,6 subscribe,7 init,8 filter,9 monitor,10 stop,11 UDS", "enum", 0},
+    [GW_VAR_ELM_FAULT_COMMAND] = {"elm.fault.command", "Failed AT command code; elm327.get supplies its name", "enum", 0},
 };
 static DRAM_ATTR varstore_slot_t slots[GW_VAR_COUNT];
 

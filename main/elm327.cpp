@@ -177,7 +177,7 @@ class ElmProcess final : public Rntm::Process {
         struct pt pt, session_pt, initialize_pt, filter_pt, sample_pt, stop_pt;
         uint32_t tmr;
         int32_t generation;
-        int operation, error;
+        int operation, error, step;
         gw_elm_result_t result;
         uint8_t own_address_type;
         ble_addr_t target;
@@ -208,7 +208,15 @@ class ElmProcess final : public Rntm::Process {
         c.failed = true;
         c.result = result;
         c.error = error;
+        const char *command = c.active_command ? c.active_command : "none";
+        ESP_LOGE(TAG,"OBD failure: operation=%d stage=%s command=%s result=%d error=%d elapsed=%llu ms write_done=%d reply_bytes=%u prompt=%d",
+            c.operation,gw_elm_step_name(c.step),!strcmp(command," ") ? "stop" : command,result,error,
+            (unsigned long long)((uint64_t)esp_timer_get_time()/1000-c.operation_started),c.write_done,
+            (unsigned)c.response.used,c.response.ready);
+        gw_elm_fault_report(c.operation,result,error,c.step,c.active_command);
     }
+
+    void step(int value) { c.step = value; c.active_command = nullptr; }
 
     bool checked(int error)
     {
@@ -393,6 +401,7 @@ class ElmProcess final : public Rntm::Process {
 
     bool connect()
     {
+        step(GW_ELM_STEP_CONNECT);
         state(GW_ELM_CONNECTING);
         uint32_t hi = (uint32_t)raw(GW_VAR_ELM_ADAPTER_HI16), lo = (uint32_t)raw(GW_VAR_ELM_ADAPTER_LO32);
         c.target.type = raw(GW_VAR_ELM_ADAPTER_TYPE);
@@ -405,6 +414,7 @@ class ElmProcess final : public Rntm::Process {
 
     bool discover_service()
     {
+        step(GW_ELM_STEP_SERVICE);
         state(GW_ELM_DISCOVERING);
         c.complete = false;
         const ble_uuid16_t uuid = BLE_UUID16_INIT(0xfff0);
@@ -413,6 +423,7 @@ class ElmProcess final : public Rntm::Process {
 
     bool subscribe()
     {
+        step(GW_ELM_STEP_SUBSCRIBE);
         static const uint8_t notifications[] = {1, 0};
         c.write_done = false;
         return checked(ble_gattc_write_flat(c.connection, c.cccd, notifications,
@@ -468,6 +479,7 @@ class ElmProcess final : public Rntm::Process {
     {
         PT_BEGIN(&c.session_pt);
         (void)PT_YIELD_FLAG;
+        step(GW_ELM_STEP_STACK);
         state(GW_ELM_STARTING);
         for (c.tmr = 5000; !gw_ble_ready() && !c.failed && c.tmr; ) { PT_YIELD(&c.session_pt); }
         if (expired()) PT_EXIT(&c.session_pt);
@@ -481,12 +493,14 @@ class ElmProcess final : public Rntm::Process {
         for (c.tmr = 5000; !c.complete && !c.failed && c.tmr; ) { PT_YIELD(&c.session_pt); }
         if (expired()) PT_EXIT(&c.session_pt);
         if (!c.service_first) { fail(GW_ELM_PROFILE_ERROR); PT_EXIT(&c.session_pt); }
+        step(GW_ELM_STEP_CHARACTERISTICS);
         c.complete = false;
         if (!checked(ble_gattc_disc_all_chrs(c.connection,c.service_first,c.service_last,
                                             characteristic_found,nullptr))) PT_EXIT(&c.session_pt);
         for (c.tmr = 5000; !c.complete && !c.failed && c.tmr; ) { PT_YIELD(&c.session_pt); }
         if (expired()) PT_EXIT(&c.session_pt);
         if (!c.rx || !c.tx || c.rx_end <= c.rx) { fail(GW_ELM_PROFILE_ERROR); PT_EXIT(&c.session_pt); }
+        step(GW_ELM_STEP_DESCRIPTORS);
         c.complete = false;
         if (!checked(ble_gattc_disc_all_dscs(c.connection,c.rx,c.rx_end,descriptor_found,nullptr))) PT_EXIT(&c.session_pt);
         for (c.tmr = 5000; !c.complete && !c.failed && c.tmr; ) { PT_YIELD(&c.session_pt); }
@@ -502,6 +516,7 @@ class ElmProcess final : public Rntm::Process {
     {
         PT_BEGIN(&c.initialize_pt);
         (void)PT_YIELD_FLAG;
+        step(GW_ELM_STEP_INITIALIZE);
         state(GW_ELM_INITIALIZING);
         for (c.command = 0; init_command(); ++c.command) {
             if (!command(init_command())) PT_EXIT(&c.initialize_pt);
@@ -524,6 +539,7 @@ class ElmProcess final : public Rntm::Process {
             if (c.operation != GW_ELM_READ_TEMPERATURE && !strcmp(init_command(),"ATCSM1"))
                 varstore_write(GW_VAR_ELM_HSCAN_SILENT_MODE,1);
         }
+        if (sampling()) gw_elm_fault_clear();
         PT_END(&c.initialize_pt);
     }
 
@@ -551,6 +567,7 @@ class ElmProcess final : public Rntm::Process {
     {
         PT_BEGIN(&c.filter_pt);
         (void)PT_YIELD_FLAG;
+        step(GW_ELM_STEP_FILTER);
         for (c.filter_phase=0; c.filter_phase <
                 (sampling() && gw_obd_window(c.sample_index)->mask != 0x7ff ? 2U : 1U); ++c.filter_phase) {
             filter_command();
@@ -590,6 +607,8 @@ class ElmProcess final : public Rntm::Process {
         c.monitor_counting = false;
         c.accepting_uart = false;
         if (c.monitoring && !c.monitor.ready && c.connection != BLE_HS_CONN_HANDLE_NONE) {
+            step(GW_ELM_STEP_STOP);
+            c.active_command = " ";
             // Space stops monitoring without repeating the previous AT command.
             if (write_uart(" ",1)) {
                 for (c.tmr = 2000; !(c.write_done && c.monitor.ready) && c.connection != BLE_HS_CONN_HANDLE_NONE && c.tmr; ) { PT_YIELD(&c.stop_pt); }
@@ -617,6 +636,7 @@ class ElmProcess final : public Rntm::Process {
             c.monitoring = true;
             c.monitor_counting = true;
             c.monitor_started = (uint64_t)esp_timer_get_time()/1000;
+            step(GW_ELM_STEP_MONITOR);
             if (!command("ATMA")) PT_EXIT(&c.sample_pt);
             c.accepting_uart = false;
             for (c.tmr = GW_OBD_RECEIVE_MS; !c.monitor.ready && !c.failed && c.tmr &&
@@ -659,6 +679,7 @@ class ElmProcess final : public Rntm::Process {
             } while (gw_elm_live_active((uint64_t)esp_timer_get_time()/1000));
             goto cleanup;
         }
+        step(GW_ELM_STEP_UDS);
         if (!command("22D87D")) goto cleanup;
         ESP_LOGD(TAG,"UDS read once: HSCAN 6B4/694, 22 D8 7D; no automatic wake or retry");
         for (c.tmr = 5000; !(c.write_done && c.response.ready) && !c.failed && c.tmr; ) { PT_YIELD(&c.pt); }
